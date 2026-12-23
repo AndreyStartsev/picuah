@@ -172,9 +172,12 @@ export const CloudSyncDialog: React.FC<CloudSyncDialogProps> = ({
     if (!file) return;
     try {
       setBusyProvider('bundle');
-      const projId = await importProjectPortableBundle(file);
-      onImportedProject(projId);
-      setStatusMsg({ type: 'ok', text: t.syncSuccess });
+      const summary = await importProjectPortableBundle(file);
+      onImportedProject(summary.projectId);
+      setStatusMsg({
+        type: 'ok',
+        text: `${t.projectImportedToast}: ${summary.projectName}`
+      });
     } catch (err) {
       setStatusMsg({
         type: 'err',
@@ -364,7 +367,7 @@ export const CloudSyncDialog: React.FC<CloudSyncDialogProps> = ({
             <input
               ref={importInputRef}
               type="file"
-              accept=".json,application/json"
+              accept=".zip,.json,application/zip,application/json"
               hidden
               onChange={handleImportBundle}
             />

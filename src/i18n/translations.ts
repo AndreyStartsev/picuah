@@ -95,6 +95,13 @@ export interface TranslationDictionary {
   linkCopied: string;
   enterFullscreen: string;
   exitFullscreen: string;
+  exportProjectBtn: string;
+  shareProjectBtn: string;
+  openProjectBtn: string;
+  exportingProject: string;
+  importingProject: string;
+  projectImportedToast: string;
+  projectExportedToast: string;
   statuses: Record<AnnotationStatus, string>;
 }
 
@@ -174,8 +181,8 @@ export const translations: Record<Language, TranslationDictionary> = {
     connectedAs: 'Подключено',
     disconnect: 'Отключить',
     syncSuccess: 'Данные и медиа успешно синхронизированы с облаком',
-    exportBackupJson: 'Скачать пакет проекта (.json)',
-    importBackupJson: 'Импортировать пакет (.json)',
+    exportBackupJson: 'Экспорт проекта (.picuah.zip)',
+    importBackupJson: 'Открыть проект (.picuah.zip)',
     shareViaSystem: 'Отправить через OneDrive / Drive / WhatsApp',
     cloudSetupHintGDrive: 'Укажите Web OAuth Client ID из Google Cloud Console (Drive API scope: drive.file).',
     cloudSetupHintOneDrive: 'Укажите Application (client) ID из Microsoft Entra / Azure Portal (SPA redirect на текущий адрес, права Files.ReadWrite).',
@@ -194,6 +201,13 @@ export const translations: Record<Language, TranslationDictionary> = {
     linkCopied: 'Ссылка скопирована',
     enterFullscreen: 'На весь экран',
     exitFullscreen: 'Обычный вид',
+    exportProjectBtn: 'Экспорт проекта',
+    shareProjectBtn: 'Отправить',
+    openProjectBtn: 'Открыть проект',
+    exportingProject: 'Упаковка...',
+    importingProject: 'Загрузка...',
+    projectImportedToast: 'Проект открыт',
+    projectExportedToast: 'Файл проекта сохранён',
     statuses: {
       open: 'Замечание открыто',
       in_progress: 'В устранении',
@@ -275,8 +289,8 @@ export const translations: Record<Language, TranslationDictionary> = {
     connectedAs: 'מחובר',
     disconnect: 'נתק',
     syncSuccess: 'הנתונים והמדיה סונכרנו בהצלחה לענן',
-    exportBackupJson: 'ייצוא חבילת פרויקט (.json)',
-    importBackupJson: 'ייבוא חבילה (.json)',
+    exportBackupJson: 'ייצוא פרויקט (.picuah.zip)',
+    importBackupJson: 'פתיחת פרויקט (.picuah.zip)',
     shareViaSystem: 'שיתוף מהיר ל-OneDrive / Drive / WhatsApp',
     cloudSetupHintGDrive: 'הזן OAuth Web Client ID מ-Google Cloud Console (הרשאת drive.file).',
     cloudSetupHintOneDrive: 'הזן Application Client ID מ-Microsoft Entra (סוג SPA עם הרשאת Files.ReadWrite).',
@@ -295,6 +309,13 @@ export const translations: Record<Language, TranslationDictionary> = {
     linkCopied: 'הקישור הועתק',
     enterFullscreen: 'מסך מלא',
     exitFullscreen: 'תצוגה רגילה',
+    exportProjectBtn: 'ייצוא פרויקט',
+    shareProjectBtn: 'שיתוף',
+    openProjectBtn: 'פתח פרויקט',
+    exportingProject: 'אורז...',
+    importingProject: 'טוען...',
+    projectImportedToast: 'הפרויקט נטען',
+    projectExportedToast: 'קובץ הפרויקט נשמר',
     statuses: {
       open: 'פתוח לטיפול',
       in_progress: 'בביצוע תיקון',
@@ -376,8 +397,8 @@ export const translations: Record<Language, TranslationDictionary> = {
     connectedAs: 'Connected',
     disconnect: 'Disconnect',
     syncSuccess: 'Project drawings, remarks, and media synced to cloud',
-    exportBackupJson: 'Export project bundle (.json)',
-    importBackupJson: 'Import bundle (.json)',
+    exportBackupJson: 'Export project (.picuah.zip)',
+    importBackupJson: 'Open project (.picuah.zip)',
     shareViaSystem: 'Share to OneDrive / Drive / WhatsApp',
     cloudSetupHintGDrive: 'Enter your Google Cloud Web OAuth Client ID (with drive.file scope enabled).',
     cloudSetupHintOneDrive: 'Enter your Microsoft Entra SPA Client ID (with Files.ReadWrite delegated permission).',
@@ -396,6 +417,13 @@ export const translations: Record<Language, TranslationDictionary> = {
     linkCopied: 'Link copied',
     enterFullscreen: 'Full screen',
     exitFullscreen: 'Exit full screen',
+    exportProjectBtn: 'Export project',
+    shareProjectBtn: 'Share',
+    openProjectBtn: 'Open project',
+    exportingProject: 'Packing...',
+    importingProject: 'Loading...',
+    projectImportedToast: 'Project opened',
+    projectExportedToast: 'Project package saved',
     statuses: {
       open: 'Open issue',
       in_progress: 'In remediation',

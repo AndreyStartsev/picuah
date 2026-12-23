@@ -7,13 +7,16 @@ import {
   Check,
   Cloud,
   Copy,
+  Download,
   Expand,
   FilePlus2,
   FileText,
+  FolderOpen,
   FolderPlus,
   ListChecks,
   QrCode,
   Search,
+  Share2,
   Shrink,
   Trash2,
   Wifi,
@@ -31,6 +34,10 @@ import { translations } from './i18n/translations';
 import { db, generateId } from './db/database';
 import { seedInitialWorkspaceIfEmpty } from './services/samplePdf';
 import { exportAnnotatedSupervisionReport } from './services/pdfReport';
+import {
+  exportProjectPortableBundle,
+  importProjectPortableBundle
+} from './services/cloudSync';
 import { PdfBlueprintViewer, QuickPinAction } from './components/PdfBlueprintViewer';
 import { AnnotationSheet } from './components/AnnotationSheet';
 import { QuickCaptureOverlay, QuickCaptureSession } from './components/QuickCaptureOverlay';
@@ -65,6 +72,9 @@ export const App: React.FC = () => {
   const [isNewProjectOpen, setIsNewProjectOpen] = useState<boolean>(false);
   const [isUploadingPdf, setIsUploadingPdf] = useState<boolean>(false);
   const [isExportingReport, setIsExportingReport] = useState<boolean>(false);
+  const [isTransferringProject, setIsTransferringProject] = useState<'export' | 'import' | null>(
+    null
+  );
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -76,6 +86,7 @@ export const App: React.FC = () => {
   const [newProjCategory, setNewProjCategory] = useState<string>('');
 
   const pdfUploadInputRef = useRef<HTMLInputElement | null>(null);
+  const projectImportInputRef = useRef<HTMLInputElement | null>(null);
   const quickMobilePhotoRef = useRef<HTMLInputElement | null>(null);
   const quickMobileVideoRef = useRef<HTMLInputElement | null>(null);
   const quickMobileAudioRef = useRef<HTMLInputElement | null>(null);
@@ -529,6 +540,60 @@ export const App: React.FC = () => {
     setHighlightedAnnotationId(ann.id);
   };
 
+  const canNativeShareFiles =
+    typeof navigator !== 'undefined' && 'share' in navigator && 'canShare' in navigator;
+
+  const handleExportProjectFile = async (useNativeShare: boolean) => {
+    if (!activeProject || isTransferringProject) return;
+    setIsTransferringProject('export');
+    try {
+      const file = await exportProjectPortableBundle(activeProject.id);
+      if (
+        useNativeShare &&
+        typeof navigator !== 'undefined' &&
+        'canShare' in navigator &&
+        navigator.canShare({ files: [file] })
+      ) {
+        await navigator.share({
+          title: activeProject.name,
+          files: [file]
+        });
+      } else {
+        const url = URL.createObjectURL(file);
+        const a = window.document.createElement('a');
+        a.href = url;
+        a.download = file.name;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast(`${t.projectExportedToast}: ${file.name}`);
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+      console.error('Project export error:', err);
+      alert('Не удалось экспортировать пакет проекта.');
+    } finally {
+      setIsTransferringProject(null);
+    }
+  };
+
+  const handleImportProjectFile = async (file: File) => {
+    if (isTransferringProject) return;
+    setIsTransferringProject('import');
+    try {
+      const summary = await importProjectPortableBundle(file);
+      setActiveDocumentId(null);
+      setActiveProjectId(summary.projectId);
+      showToast(
+        `${t.projectImportedToast}: ${summary.projectName} (${summary.docsCount} PDF, ${summary.pinsCount} #)`
+      );
+    } catch (err) {
+      console.error('Project import error:', err);
+      alert('Не удалось открыть файл проекта (.picuah.zip / .json).');
+    } finally {
+      setIsTransferringProject(null);
+    }
+  };
+
   const handleExportPdfReport = async () => {
     if (!activeProject || !activeDocument) return;
     setIsExportingReport(true);
@@ -662,6 +727,17 @@ export const App: React.FC = () => {
         onChange={handlePdfUpload}
       />
       <input
+        ref={projectImportInputRef}
+        type="file"
+        accept=".zip,.json,application/zip,application/json"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) handleImportProjectFile(f);
+        }}
+      />
+      <input
         ref={quickMobilePhotoRef}
         type="file"
         accept="image/*"
@@ -724,14 +800,21 @@ export const App: React.FC = () => {
               }
             }}
           />
-          {toastMessage && (
-            <div className="quick-toast" role="status">
-              {toastMessage}
-            </div>
-          )}
         </main>
       ) : (
-        <main className="register-main">
+        <main
+          className="register-main"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            const dropped = e.dataTransfer.files?.[0];
+            if (!dropped) return;
+            const lower = dropped.name.toLowerCase();
+            if (lower.endsWith('.zip') || lower.endsWith('.json')) {
+              handleImportProjectFile(dropped);
+            }
+          }}
+        >
           {/* Project Strip & Primary Upload CTA */}
           <section className="project-title-block">
             <div className="project-selector-area">
@@ -780,6 +863,47 @@ export const App: React.FC = () => {
             </div>
 
             <div className="project-cta-area">
+              <div className="project-transfer-row">
+                <button
+                  type="button"
+                  className="btn-secondary-compact"
+                  disabled={!activeProject || isTransferringProject !== null}
+                  onClick={() => handleExportProjectFile(false)}
+                  title={t.exportBackupJson}
+                >
+                  <Download size={15} />
+                  <span>
+                    {isTransferringProject === 'export' ? t.exportingProject : t.exportProjectBtn}
+                  </span>
+                </button>
+
+                {canNativeShareFiles && (
+                  <button
+                    type="button"
+                    className="btn-secondary-compact"
+                    disabled={!activeProject || isTransferringProject !== null}
+                    onClick={() => handleExportProjectFile(true)}
+                    title={t.shareViaSystem}
+                  >
+                    <Share2 size={15} />
+                    <span>{t.shareProjectBtn}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  className="btn-secondary-compact"
+                  disabled={isTransferringProject !== null}
+                  onClick={() => projectImportInputRef.current?.click()}
+                  title={t.importBackupJson}
+                >
+                  <FolderOpen size={15} />
+                  <span>
+                    {isTransferringProject === 'import' ? t.importingProject : t.openProjectBtn}
+                  </span>
+                </button>
+              </div>
+
               <button
                 type="button"
                 className="btn-primary-upload"
@@ -925,6 +1049,12 @@ export const App: React.FC = () => {
             />
           )}
         </main>
+      )}
+
+      {toastMessage && (
+        <div className="quick-toast" role="status">
+          {toastMessage}
+        </div>
       )}
 
       {/* Field Inspection Pin Bottom Sheet (Text + Smart Autocomplete + Photo + Video + Audio) */}

@@ -1,3 +1,4 @@
+import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { db, generateId, normalizeRemark } from '../db/database';
 import {
   Annotation,
@@ -396,80 +397,174 @@ function sanitizeFolderName(raw: string): string {
 }
 
 // ============================================================================
-// 3. Zero-Config Offline Bundle Export/Import & Mobile Native Share (OneDrive/Drive apps)
+// 3. Portable Project Package (.picuah.zip) Export/Import & Mobile Native Share
 // ============================================================================
-
-function blobToBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result));
-    r.onerror = () => reject(r.error);
-    r.readAsDataURL(blob);
-  });
-}
 
 async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
   const res = await fetch(dataUrl);
   return res.blob();
 }
 
+export interface ImportedProjectSummary {
+  projectId: string;
+  projectName: string;
+  docsCount: number;
+  pinsCount: number;
+}
+
+/**
+ * Packages the entire project (all PDF drawings, pins, timestamps, photos, videos,
+ * voice memos, and remark templates) into a fast binary .picuah.zip archive.
+ */
 export async function exportProjectPortableBundle(projectId: string): Promise<File> {
   const project = await db.projects.get(projectId);
   if (!project) throw new Error('Project not found');
 
-  const docs = await db.documents.where('projectId').equals(projectId).toArray();
-  const annotations = await db.annotations.where('projectId').equals(projectId).toArray();
-  const mediaList = await db.media.where('projectId').equals(projectId).toArray();
-  const templates = await db.templates.toArray();
+  const [docs, annotations, mediaList, templates] = await Promise.all([
+    db.documents.where('projectId').equals(projectId).toArray(),
+    db.annotations.where('projectId').equals(projectId).toArray(),
+    db.media.where('projectId').equals(projectId).toArray(),
+    db.templates.toArray()
+  ]);
 
-  const serializedDocs = await Promise.all(
-    docs.map(async ({ fileBlob, ...meta }) => ({
-      ...meta,
-      dataUrl: await blobToBase64(fileBlob)
-    }))
+  const zipEntries: Zippable = {};
+
+  const documentsMeta = await Promise.all(
+    docs.map(async ({ fileBlob, ...meta }, idx) => {
+      const safeName = sanitizeFolderName(meta.name || `drawing_${idx + 1}.pdf`);
+      const finalName = safeName.toLowerCase().endsWith('.pdf') ? safeName : `${safeName}.pdf`;
+      const zipPath = `drawings/${meta.id}_${finalName}`;
+      const bytes = new Uint8Array(await fileBlob.arrayBuffer());
+      // PDF files are already internally compressed — store at level 0 for instant mobile packaging
+      zipEntries[zipPath] = [bytes, { level: 0 }];
+      return { ...meta, zipPath };
+    })
   );
 
-  const serializedMedia = await Promise.all(
-    mediaList.map(async ({ blob, ...meta }) => ({
-      ...meta,
-      dataUrl: await blobToBase64(blob)
-    }))
+  const mediaMeta = await Promise.all(
+    mediaList.map(async ({ blob, ...meta }, idx) => {
+      const safeName = sanitizeFolderName(meta.fileName || `media_${idx + 1}`);
+      const zipPath = `media/${meta.id}_${safeName}`;
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      // Photos, videos, and audio are already compressed codecs — store at level 0
+      zipEntries[zipPath] = [bytes, { level: 0 }];
+      return { ...meta, zipPath };
+    })
   );
 
-  const bundle = {
-    format: 'picuah-bundle-v1',
+  const manifest = {
+    format: 'picuah-zip-v2',
     exportedAt: Date.now(),
     project,
-    documents: serializedDocs,
+    documents: documentsMeta,
     annotations,
-    media: serializedMedia,
+    media: mediaMeta,
     templates
   };
 
-  const fileName = `${sanitizeFolderName(project.code)}_${sanitizeFolderName(project.name)}.picuah.json`;
-  return new File([JSON.stringify(bundle)], fileName, { type: 'application/json' });
+  zipEntries['manifest.json'] = [strToU8(JSON.stringify(manifest, null, 2)), { level: 6 }];
+
+  const zippedBytes = zipSync(zipEntries);
+  const fileName = `${sanitizeFolderName(project.code)}_${sanitizeFolderName(project.name)}.picuah.zip`;
+  return new File([zippedBytes], fileName, { type: 'application/zip' });
 }
 
-export async function importProjectPortableBundle(file: File): Promise<string> {
-  const raw = await file.text();
-  const bundle = JSON.parse(raw);
-  if (!bundle || bundle.format !== 'picuah-bundle-v1' || !bundle.project) {
-    throw new Error('Invalid Picuah bundle file');
+/**
+ * Imports a full project archive (.picuah.zip / .zip) or legacy (.picuah.json) bundle
+ * on another phone, tablet, or desktop computer.
+ */
+export async function importProjectPortableBundle(file: File): Promise<ImportedProjectSummary> {
+  const buffer = await file.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  const isZip = bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b;
+
+  if (isZip) {
+    const unzipped = unzipSync(bytes);
+    const manifestBytes = unzipped['manifest.json'];
+    if (!manifestBytes) {
+      throw new Error('Archive does not contain manifest.json');
+    }
+    const manifest = JSON.parse(strFromU8(manifestBytes));
+    if (!manifest || !manifest.project) {
+      throw new Error('Invalid Picuah project archive');
+    }
+
+    const proj: Project = { ...manifest.project, updatedAt: Date.now() };
+    await db.projects.put(proj);
+
+    let docsCount = 0;
+    if (Array.isArray(manifest.documents)) {
+      for (const d of manifest.documents) {
+        const { zipPath, ...meta } = d;
+        const rawPdf = zipPath ? unzipped[zipPath] : undefined;
+        if (!rawPdf) continue;
+        const fileBlob = new Blob([rawPdf], { type: 'application/pdf' });
+        await db.documents.put({ ...(meta as Omit<PdfDocument, 'fileBlob'>), fileBlob });
+        docsCount++;
+      }
+    }
+
+    let pinsCount = 0;
+    if (Array.isArray(manifest.annotations)) {
+      await db.annotations.bulkPut(manifest.annotations as Annotation[]);
+      pinsCount = manifest.annotations.length;
+    }
+
+    if (Array.isArray(manifest.media)) {
+      for (const m of manifest.media) {
+        const { zipPath, ...meta } = m;
+        const rawMedia = zipPath ? unzipped[zipPath] : undefined;
+        if (!rawMedia) continue;
+        const blob = new Blob([rawMedia], {
+          type: meta.mimeType || 'application/octet-stream'
+        });
+        await db.media.put({ ...(meta as Omit<MediaAttachment, 'blob'>), blob });
+      }
+    }
+
+    if (Array.isArray(manifest.templates)) {
+      for (const t of manifest.templates as RemarkTemplate[]) {
+        if (!t.text || t.id?.startsWith('tpl_seed_')) continue;
+        const norm = normalizeRemark(t.text);
+        const existing = await db.templates.where('normalizedText').equals(norm).first();
+        if (!existing) {
+          await db.templates.put({ ...t, normalizedText: norm });
+        }
+      }
+    }
+
+    return {
+      projectId: proj.id,
+      projectName: proj.name,
+      docsCount,
+      pinsCount
+    };
   }
 
-  const proj: Project = bundle.project;
+  // Backward compatibility for legacy .picuah.json bundles
+  const raw = new TextDecoder().decode(bytes);
+  const bundle = JSON.parse(raw);
+  if (!bundle || bundle.format !== 'picuah-bundle-v1' || !bundle.project) {
+    throw new Error('Invalid Picuah project file');
+  }
+
+  const proj: Project = { ...bundle.project, updatedAt: Date.now() };
   await db.projects.put(proj);
 
+  let docsCount = 0;
   if (Array.isArray(bundle.documents)) {
     for (const d of bundle.documents) {
       const { dataUrl, ...meta } = d;
       const fileBlob = await dataUrlToBlob(dataUrl);
       await db.documents.put({ ...(meta as Omit<PdfDocument, 'fileBlob'>), fileBlob });
+      docsCount++;
     }
   }
 
+  let pinsCount = 0;
   if (Array.isArray(bundle.annotations)) {
     await db.annotations.bulkPut(bundle.annotations as Annotation[]);
+    pinsCount = bundle.annotations.length;
   }
 
   if (Array.isArray(bundle.media)) {
@@ -482,6 +577,7 @@ export async function importProjectPortableBundle(file: File): Promise<string> {
 
   if (Array.isArray(bundle.templates)) {
     for (const t of bundle.templates as RemarkTemplate[]) {
+      if (!t.text || t.id?.startsWith('tpl_seed_')) continue;
       const norm = normalizeRemark(t.text);
       const existing = await db.templates.where('normalizedText').equals(norm).first();
       if (!existing) {
@@ -490,5 +586,10 @@ export async function importProjectPortableBundle(file: File): Promise<string> {
     }
   }
 
-  return proj.id;
+  return {
+    projectId: proj.id,
+    projectName: proj.name,
+    docsCount,
+    pinsCount
+  };
 }

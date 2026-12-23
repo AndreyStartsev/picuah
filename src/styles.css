@@ -324,6 +324,17 @@ button {
 
 .project-cta-area {
   flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.project-transfer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 
 .btn-primary-upload {
@@ -1868,6 +1879,18 @@ dialog.dialog-bottom-sheet {
 
   .project-cta-area {
     inline-size: 100%;
+    align-items: stretch;
+  }
+
+  .project-transfer-row {
+    inline-size: 100%;
+  }
+
+  .project-transfer-row .btn-secondary-compact {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    padding: 6px 6px;
+    font-size: 12px;
   }
 
   .btn-primary-upload {
