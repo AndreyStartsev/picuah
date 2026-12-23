@@ -1055,27 +1055,15 @@ export const App: React.FC = () => {
                 </button>
               </div>
 
-              <div className="project-primary-actions">
-                <button
-                  type="button"
-                  className="btn-project-note"
-                  disabled={!activeProject}
-                  onClick={handleCreateProjectNote}
-                >
-                  <StickyNote size={17} />
-                  <span>+ {t.addProjectNoteBtn}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="btn-primary-upload"
-                  disabled={isUploadingPdf || !activeProject}
-                  onClick={() => pdfUploadInputRef.current?.click()}
-                >
-                  <FilePlus2 size={18} />
-                  <span>{isUploadingPdf ? t.uploadingPdf : t.uploadPdf}</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                className="btn-primary-upload"
+                disabled={isUploadingPdf || !activeProject}
+                onClick={() => pdfUploadInputRef.current?.click()}
+              >
+                <FilePlus2 size={18} />
+                <span>{isUploadingPdf ? t.uploadingPdf : t.uploadPdf}</span>
+              </button>
             </div>
           </section>
 
@@ -1213,12 +1201,24 @@ export const App: React.FC = () => {
                 setSelectedAnnotationId(ann.id);
                 setIsAnnotationSheetOpen(true);
               }}
-              onCreateProjectNote={handleCreateProjectNote}
               onExportProjectReport={handleExportProjectSummaryReport}
               isExportingReport={isExportingReport}
               lang={lang}
             />
           )}
+
+          {/* Thumb-Reachable Bottom-Center Project Note Button */}
+          <div className="project-bottom-fab-wrap">
+            <button
+              type="button"
+              className="fab-project-note"
+              disabled={!activeProject}
+              onClick={handleCreateProjectNote}
+            >
+              <StickyNote size={18} />
+              <span>+ {t.addProjectNoteBtn}</span>
+            </button>
+          </div>
         </main>
       )}
 

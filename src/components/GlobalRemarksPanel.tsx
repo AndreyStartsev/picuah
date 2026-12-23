@@ -6,7 +6,6 @@ import {
   LocateFixed,
   MapPin,
   Mic,
-  Plus,
   Search,
   StickyNote,
   Video
@@ -29,7 +28,6 @@ interface GlobalRemarksPanelProps {
   onSearchQueryChange: (q: string) => void;
   onLocateAnnotation: (annotation: Annotation) => void;
   onOpenAnnotation: (annotation: Annotation) => void;
-  onCreateProjectNote: () => void;
   onExportProjectReport: () => void;
   isExportingReport: boolean;
   lang: Language;
@@ -43,7 +41,6 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
   onSearchQueryChange,
   onLocateAnnotation,
   onOpenAnnotation,
-  onCreateProjectNote,
   onExportProjectReport,
   isExportingReport,
   lang
@@ -113,26 +110,15 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
   return (
     <section className="remarks-register-section">
       <div className="remarks-filter-bar">
-        <div className="remarks-top-search-row">
-          <div className="global-search-input-wrap">
-            <Search size={17} />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => onSearchQueryChange(e.target.value)}
-              placeholder={t.searchPlaceholder}
-              aria-label={t.searchPlaceholder}
-            />
-          </div>
-
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={onCreateProjectNote}
-          >
-            <Plus size={16} />
-            <span>{t.addProjectNoteBtn}</span>
-          </button>
+        <div className="global-search-input-wrap">
+          <Search size={17} />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => onSearchQueryChange(e.target.value)}
+            placeholder={t.searchPlaceholder}
+            aria-label={t.searchPlaceholder}
+          />
         </div>
 
         <div className="filter-chips-row">

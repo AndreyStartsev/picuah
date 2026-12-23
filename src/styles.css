@@ -247,7 +247,7 @@ button {
   max-inline-size: 1140px;
   inline-size: 100%;
   margin-inline: auto;
-  padding: 16px 14px 36px;
+  padding: 16px 14px calc(86px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -337,29 +337,34 @@ button {
   gap: 6px;
 }
 
-.project-primary-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+.project-bottom-fab-wrap {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 15;
+  pointer-events: none;
 }
 
-.btn-project-note {
+.fab-project-note {
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 8px;
   background: var(--ink-slate);
   color: var(--surface-white);
-  border: none;
-  border-radius: 6px;
-  padding: 9px 15px;
-  font-size: 14px;
+  border: 2px solid var(--surface-white);
+  border-radius: 999px;
+  padding: 11px 22px;
+  font-size: 14.5px;
   font-weight: 600;
-  min-block-size: 42px;
+  min-block-size: 46px;
+  white-space: nowrap;
+  box-shadow: 0 6px 20px rgba(20, 32, 46, 0.34);
 }
 
-.btn-project-note:hover:not(:disabled) {
+.fab-project-note:hover:not(:disabled) {
   background: #22354B;
 }
 
@@ -1993,7 +1998,7 @@ dialog.dialog-bottom-sheet {
 
   /* Register Page Compactness */
   .register-main {
-    padding: 10px 10px 24px;
+    padding: 10px 10px calc(80px + env(safe-area-inset-bottom, 0px));
     gap: 10px;
   }
 
@@ -2026,20 +2031,6 @@ dialog.dialog-bottom-sheet {
     min-inline-size: 0;
     padding: 6px 6px;
     font-size: 12px;
-  }
-
-  .project-primary-actions {
-    inline-size: 100%;
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 6px;
-  }
-
-  .btn-project-note {
-    min-block-size: 38px;
-    padding: 8px 11px;
-    font-size: 13px;
-    white-space: nowrap;
   }
 
   .btn-primary-upload {
