@@ -706,6 +706,8 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
           <button
             type="button"
             className="btn-danger-outline"
+            aria-label={t.delete}
+            title={t.delete}
             onClick={async () => {
               if (window.confirm(t.deleteConfirmPin)) {
                 await onDeleteAnnotation(annotation.id);
@@ -714,7 +716,7 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
             }}
           >
             <Trash2 size={16} />
-            <span>{t.delete}</span>
+            <span className="hide-xxs">{t.delete}</span>
           </button>
 
           <div className="sheet-save-group">

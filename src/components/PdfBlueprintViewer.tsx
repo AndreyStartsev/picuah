@@ -4,7 +4,6 @@ import {
   Camera,
   ChevronLeft,
   ChevronRight,
-  Crosshair,
   FileDown,
   FileText,
   Maximize2,
@@ -13,8 +12,7 @@ import {
   Plus,
   Search,
   StickyNote,
-  Video,
-  X
+  Video
 } from 'lucide-react';
 import { Annotation, AnnotationStatus, Language, PdfDocument } from '../types';
 import { translations } from '../i18n/translations';
@@ -75,7 +73,6 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
   });
   const [scale, setScale] = useState<number>(1);
   const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const [isPlacingPin, setIsPlacingPin] = useState<boolean>(false);
   const [pendingQuickMenu, setPendingQuickMenu] = useState<{
     pageNumber: number;
     xPercent: number;
@@ -148,7 +145,7 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
     const availW = Math.max(240, vp.clientWidth - pad);
     const availH = Math.max(240, vp.clientHeight - pad);
     const fit = Math.min(availW / baseW, availH / baseH, 1.5);
-    const nextScale = Math.max(0.32, Number(fit.toFixed(3)));
+    const nextScale = Math.max(0.15, Number(fit.toFixed(3)));
     setScale(nextScale);
     setOffset({
       x: Math.round((vp.clientWidth - baseW * nextScale) / 2),
@@ -255,7 +252,6 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       navigator.vibrate(25);
     }
-    setIsPlacingPin(false);
     setPendingQuickMenu({
       pageNumber: currentPage,
       xPercent: coords.x,
@@ -314,14 +310,9 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
     }
   };
 
-  const handleMouseUp = (e: React.MouseEvent) => {
+  const handleMouseUp = () => {
     clearLongPress();
-    const wasMoved = gestureRef.current.moved;
     gestureRef.current.isDragging = false;
-
-    if (!wasMoved && isPlacingPin && !(e.target as HTMLElement).closest('[data-pin-marker], [data-quick-menu]')) {
-      dropPinAtClientPoint(e.clientX, e.clientY);
-    }
   };
 
   // Touch handlers (1-finger pan + tap/long-press to place pin + 2-finger pinch zoom)
@@ -367,7 +358,7 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       const dist = Math.hypot(dx, dy);
       const ratio = dist / gestureRef.current.initialPinchDist;
-      const nextScale = Math.min(3.8, Math.max(0.3, gestureRef.current.initialScale * ratio));
+      const nextScale = Math.min(4.0, Math.max(0.15, gestureRef.current.initialScale * ratio));
 
       const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
       const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
@@ -401,23 +392,15 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
     }
   };
 
-  const handleTouchEnd = (e: React.TouchEvent) => {
+  const handleTouchEnd = () => {
     clearLongPress();
     gestureRef.current.initialPinchDist = null;
-    const wasMoved = gestureRef.current.moved;
     gestureRef.current.isDragging = false;
-
-    if (!wasMoved && isPlacingPin && e.changedTouches.length === 1) {
-      const touch = e.changedTouches[0];
-      if (!(e.target as HTMLElement).closest('[data-pin-marker], [data-quick-menu]')) {
-        dropPinAtClientPoint(touch.clientX, touch.clientY);
-      }
-    }
   };
 
   const zoomAroundCenter = (factor: number) => {
     const vp = viewportRef.current;
-    const nextScale = Math.min(3.8, Math.max(0.3, Number((scale * factor).toFixed(3))));
+    const nextScale = Math.min(4.0, Math.max(0.15, Number((scale * factor).toFixed(3))));
     if (vp) {
       const cx = vp.clientWidth / 2;
       const cy = vp.clientHeight / 2;
@@ -433,7 +416,7 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
     e.preventDefault();
     const vpRect = viewportRef.current?.getBoundingClientRect();
     const factor = e.deltaY < 0 ? 1.12 : 0.89;
-    const nextScale = Math.min(3.8, Math.max(0.3, scale * factor));
+    const nextScale = Math.min(4.0, Math.max(0.15, scale * factor));
     if (vpRect) {
       const vx = e.clientX - vpRect.left;
       const vy = e.clientY - vpRect.top;
@@ -516,7 +499,7 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
           <div className="zoom-controls" dir="ltr">
             <button
               type="button"
-              className="icon-tool-btn"
+              className="icon-tool-btn hide-xs"
               onClick={() => zoomAroundCenter(0.84)}
               title={t.zoomOut}
               aria-label={t.zoomOut}
@@ -526,7 +509,7 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
             <span className="mono-badge">{Math.round(scale * 100)}%</span>
             <button
               type="button"
-              className="icon-tool-btn"
+              className="icon-tool-btn hide-xs"
               onClick={() => zoomAroundCenter(1.18)}
               title={t.zoomIn}
               aria-label={t.zoomIn}
@@ -556,22 +539,11 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
         </div>
       </div>
 
-      {/* Placement guidance banner when Place Pin mode is armed */}
-      {isPlacingPin && (
-        <div className="pin-placement-banner" role="status">
-          <Crosshair size={16} />
-          <span>{t.tapDrawingToPlace}</span>
-          <button type="button" onClick={() => setIsPlacingPin(false)}>
-            {t.cancel}
-          </button>
-        </div>
-      )}
-
       {/* Interactive Blueprint Viewport (always LTR coordinate space so x%/y% never mirror in RTL) */}
       <div
         ref={viewportRef}
         dir="ltr"
-        className={`blueprint-viewport ${isPlacingPin ? 'placing-cursor' : ''}`}
+        className="blueprint-viewport"
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
@@ -644,10 +616,10 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
             className="quick-pin-menu"
             style={{
               left: `${Math.min(
-                Math.max(124, pendingQuickMenu.vpX),
-                (viewportRef.current?.clientWidth || 360) - 124
+                Math.max(132, pendingQuickMenu.vpX),
+                Math.max(132, (viewportRef.current?.clientWidth || 360) - 132)
               )}px`,
-              top: `${Math.max(58, pendingQuickMenu.vpY - 14)}px`
+              top: `${Math.max(56, pendingQuickMenu.vpY - 14)}px`
             }}
             onMouseDown={(e) => e.stopPropagation()}
             onTouchStart={(e) => e.stopPropagation()}
@@ -714,18 +686,6 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
             </button>
           </div>
         )}
-      </div>
-
-      {/* Thumb-Reachable Floating Primary Field Action ("+ Place Pin") */}
-      <div className="blueprint-fab-bar">
-        <button
-          type="button"
-          className={`fab-add-pin ${isPlacingPin ? 'is-armed' : ''}`}
-          onClick={() => setIsPlacingPin((v) => !v)}
-        >
-          <Crosshair size={19} />
-          <span>{isPlacingPin ? t.addPinActiveHint : t.addPinMode}</span>
-        </button>
       </div>
     </div>
   );

@@ -510,9 +510,10 @@ export const App: React.FC = () => {
                 setActiveDocumentId(null);
                 setHighlightedAnnotationId(null);
               }}
+              aria-label={t.backToDrawings}
             >
               <ArrowLeft size={16} className="rtl-flip" />
-              <span>{t.backToDrawings}</span>
+              <span className="hide-xxs">{t.backToDrawings}</span>
             </button>
           ) : (
             <div className="brand-lockup">
