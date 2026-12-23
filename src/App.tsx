@@ -36,6 +36,7 @@ import { seedInitialWorkspaceIfEmpty } from './services/samplePdf';
 import { exportAnnotatedSupervisionReport } from './services/pdfReport';
 import {
   exportProjectPortableBundle,
+  exportProjectShareableContainer,
   importProjectPortableBundle
 } from './services/cloudSync';
 import { PdfBlueprintViewer, QuickPinAction } from './components/PdfBlueprintViewer';
@@ -75,6 +76,7 @@ export const App: React.FC = () => {
   const [isTransferringProject, setIsTransferringProject] = useState<'export' | 'import' | null>(
     null
   );
+  const [preparedShareFile, setPreparedShareFile] = useState<File | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -231,6 +233,10 @@ export const App: React.FC = () => {
           : Promise.resolve([] as MediaAttachment[]),
       [activeProject?.id]
     ) || [];
+
+  useEffect(() => {
+    setPreparedShareFile(null);
+  }, [activeProject?.id, documents.length, projectAnnotations, projectMedia.length]);
 
   const activeDocument = useMemo(
     () => documents.find((d) => d.id === activeDocumentId) || null,
@@ -543,30 +549,65 @@ export const App: React.FC = () => {
   const canNativeShareFiles =
     typeof navigator !== 'undefined' && 'share' in navigator && 'canShare' in navigator;
 
+  const downloadFileLocally = (file: File) => {
+    const url = URL.createObjectURL(file);
+    const a = window.document.createElement('a');
+    a.href = url;
+    a.download = file.name;
+    window.document.body.appendChild(a);
+    a.click();
+    window.document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(url), 3000);
+    showToast(`${t.projectExportedToast}: ${file.name}`);
+  };
+
   const handleExportProjectFile = async (useNativeShare: boolean) => {
     if (!activeProject || isTransferringProject) return;
-    setIsTransferringProject('export');
-    try {
-      const file = await exportProjectPortableBundle(activeProject.id);
-      if (
-        useNativeShare &&
-        typeof navigator !== 'undefined' &&
-        'canShare' in navigator &&
-        navigator.canShare({ files: [file] })
-      ) {
+
+    // If a large project package was already prepared on the previous tap, share it synchronously right inside the user gesture!
+    if (useNativeShare && preparedShareFile) {
+      const readyFile = preparedShareFile;
+      setPreparedShareFile(null);
+      try {
         await navigator.share({
           title: activeProject.name,
-          files: [file]
+          files: [readyFile]
         });
-      } else {
-        const url = URL.createObjectURL(file);
-        const a = window.document.createElement('a');
-        a.href = url;
-        a.download = file.name;
-        a.click();
-        URL.revokeObjectURL(url);
-        showToast(`${t.projectExportedToast}: ${file.name}`);
+        return;
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+        downloadFileLocally(readyFile);
+        return;
       }
+    }
+
+    setIsTransferringProject('export');
+    try {
+      if (useNativeShare && typeof navigator !== 'undefined' && 'canShare' in navigator) {
+        const shareFile = await exportProjectShareableContainer(activeProject.id);
+        if (navigator.canShare({ files: [shareFile] })) {
+          try {
+            await navigator.share({
+              title: activeProject.name,
+              files: [shareFile]
+            });
+            return;
+          } catch (shareErr) {
+            if (shareErr instanceof Error && shareErr.name === 'AbortError') return;
+            // If user gesture expired while packing a huge video project, cache file for instant 1-tap share OR download automatically
+            if (shareErr instanceof Error && shareErr.name === 'NotAllowedError') {
+              setPreparedShareFile(shareFile);
+              downloadFileLocally(shareFile);
+              return;
+            }
+          }
+        }
+        downloadFileLocally(shareFile);
+        return;
+      }
+
+      const zipFile = await exportProjectPortableBundle(activeProject.id);
+      downloadFileLocally(zipFile);
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') return;
       console.error('Project export error:', err);
@@ -729,7 +770,7 @@ export const App: React.FC = () => {
       <input
         ref={projectImportInputRef}
         type="file"
-        accept=".zip,.json,application/zip,application/json"
+        accept=".zip,.pdf,.json,application/zip,application/pdf,application/json"
         hidden
         onChange={(e) => {
           const f = e.target.files?.[0];
@@ -810,7 +851,11 @@ export const App: React.FC = () => {
             const dropped = e.dataTransfer.files?.[0];
             if (!dropped) return;
             const lower = dropped.name.toLowerCase();
-            if (lower.endsWith('.zip') || lower.endsWith('.json')) {
+            if (
+              lower.endsWith('.zip') ||
+              lower.endsWith('.json') ||
+              lower.endsWith('.picuah.pdf')
+            ) {
               handleImportProjectFile(dropped);
             }
           }}

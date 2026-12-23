@@ -1,3 +1,4 @@
+import { jsPDF } from 'jspdf';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { db, generateId, normalizeRemark } from '../db/database';
 import {
@@ -412,11 +413,27 @@ export interface ImportedProjectSummary {
   pinsCount: number;
 }
 
-/**
- * Packages the entire project (all PDF drawings, pins, timestamps, photos, videos,
- * voice memos, and remark templates) into a fast binary .picuah.zip archive.
- */
-export async function exportProjectPortableBundle(projectId: string): Promise<File> {
+const PICUAH_EMBEDDED_ZIP_MARKER = '\n%%PICUAH_ZIP_V2%%';
+
+function findMarkerOffset(haystack: Uint8Array, needle: Uint8Array): number {
+  if (needle.length === 0 || haystack.length < needle.length) return -1;
+  outer: for (let i = 0; i <= haystack.length - needle.length; i++) {
+    if (haystack[i] !== needle[0]) continue;
+    for (let j = 1; j < needle.length; j++) {
+      if (haystack[i + j] !== needle[j]) continue outer;
+    }
+    return i;
+  }
+  return -1;
+}
+
+async function buildProjectZipBytes(projectId: string): Promise<{
+  project: Project;
+  zippedBytes: Uint8Array;
+  docsCount: number;
+  pinsCount: number;
+  mediaCount: number;
+}> {
   const project = await db.projects.get(projectId);
   if (!project) throw new Error('Project not found');
 
@@ -435,7 +452,6 @@ export async function exportProjectPortableBundle(projectId: string): Promise<Fi
       const finalName = safeName.toLowerCase().endsWith('.pdf') ? safeName : `${safeName}.pdf`;
       const zipPath = `drawings/${meta.id}_${finalName}`;
       const bytes = new Uint8Array(await fileBlob.arrayBuffer());
-      // PDF files are already internally compressed — store at level 0 for instant mobile packaging
       zipEntries[zipPath] = [bytes, { level: 0 }];
       return { ...meta, zipPath };
     })
@@ -446,7 +462,6 @@ export async function exportProjectPortableBundle(projectId: string): Promise<Fi
       const safeName = sanitizeFolderName(meta.fileName || `media_${idx + 1}`);
       const zipPath = `media/${meta.id}_${safeName}`;
       const bytes = new Uint8Array(await blob.arrayBuffer());
-      // Photos, videos, and audio are already compressed codecs — store at level 0
       zipEntries[zipPath] = [bytes, { level: 0 }];
       return { ...meta, zipPath };
     })
@@ -464,22 +479,86 @@ export async function exportProjectPortableBundle(projectId: string): Promise<Fi
 
   zipEntries['manifest.json'] = [strToU8(JSON.stringify(manifest, null, 2)), { level: 6 }];
 
-  const zippedBytes = zipSync(zipEntries);
+  return {
+    project,
+    zippedBytes: zipSync(zipEntries),
+    docsCount: docs.length,
+    pinsCount: annotations.length,
+    mediaCount: mediaList.length
+  };
+}
+
+/**
+ * Packages the entire project into a standard .picuah.zip archive for direct download.
+ */
+export async function exportProjectPortableBundle(projectId: string): Promise<File> {
+  const { project, zippedBytes } = await buildProjectZipBytes(projectId);
   const fileName = `${sanitizeFolderName(project.code)}_${sanitizeFolderName(project.name)}.picuah.zip`;
   return new File([zippedBytes], fileName, { type: 'application/zip' });
 }
 
 /**
- * Imports a full project archive (.picuah.zip / .zip) or legacy (.picuah.json) bundle
- * on another phone, tablet, or desktop computer.
+ * Packages the entire project into a Chromium Web-Share-compatible .picuah.pdf container
+ * (valid PDF cover page + embedded binary ZIP payload) so Android Chrome navigator.share({ files })
+ * permits sharing via WhatsApp, Telegram, Email, Google Drive, and OneDrive without NotAllowedError.
+ */
+export async function exportProjectShareableContainer(projectId: string): Promise<File> {
+  const { project, zippedBytes, docsCount, pinsCount, mediaCount } =
+    await buildProjectZipBytes(projectId);
+
+  const cover = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  cover.setFillColor(20, 32, 46);
+  cover.rect(14, 14, 182, 24, 'F');
+  cover.setTextColor(255, 255, 255);
+  cover.setFont('helvetica', 'bold');
+  cover.setFontSize(15);
+  cover.text('PICUAH PROJECT TRANSFER PACKAGE', 20, 28);
+
+  cover.setTextColor(20, 32, 46);
+  cover.setFontSize(11);
+  cover.text(`Project code: ${project.code || 'PRJ'}`, 20, 52);
+  cover.setFont('helvetica', 'normal');
+  cover.setFontSize(10);
+  cover.text(`Drawings (PDF): ${docsCount}`, 20, 62);
+  cover.text(`Inspection pins: ${pinsCount}`, 20, 70);
+  cover.text(`Media attachments (photo/video/audio): ${mediaCount}`, 20, 78);
+  cover.text(`Exported: ${new Date().toISOString()}`, 20, 86);
+  cover.text(
+    'To unpack all drawings, pins, and media, open this .picuah.pdf file via "Open project" in Picuah.',
+    20,
+    100
+  );
+
+  const pdfBytes = new Uint8Array(cover.output('arraybuffer'));
+  const markerBytes = strToU8(PICUAH_EMBEDDED_ZIP_MARKER);
+  const combined = new Uint8Array(pdfBytes.length + markerBytes.length + zippedBytes.length);
+  combined.set(pdfBytes, 0);
+  combined.set(markerBytes, pdfBytes.length);
+  combined.set(zippedBytes, pdfBytes.length + markerBytes.length);
+
+  const fileName = `${sanitizeFolderName(project.code)}_${sanitizeFolderName(project.name)}.picuah.pdf`;
+  return new File([combined], fileName, { type: 'application/pdf' });
+}
+
+/**
+ * Imports a full project archive from .picuah.pdf (shareable container),
+ * .picuah.zip / .zip (binary archive), or legacy .picuah.json bundle.
  */
 export async function importProjectPortableBundle(file: File): Promise<ImportedProjectSummary> {
   const buffer = await file.arrayBuffer();
   const bytes = new Uint8Array(buffer);
-  const isZip = bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b;
 
-  if (isZip) {
-    const unzipped = unzipSync(bytes);
+  const markerBytes = strToU8(PICUAH_EMBEDDED_ZIP_MARKER);
+  const embeddedOffset = findMarkerOffset(bytes, markerBytes);
+  const zipPayload =
+    embeddedOffset !== -1
+      ? bytes.subarray(embeddedOffset + markerBytes.length)
+      : bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b
+        ? bytes
+        : null;
+
+  if (zipPayload) {
+    const unzipped = unzipSync(zipPayload);
     const manifestBytes = unzipped['manifest.json'];
     if (!manifestBytes) {
       throw new Error('Archive does not contain manifest.json');

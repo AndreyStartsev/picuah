@@ -14,6 +14,7 @@ import {
   authenticateGoogleDrive,
   authenticateMicrosoftOneDrive,
   exportProjectPortableBundle,
+  exportProjectShareableContainer,
   getCloudSettings,
   importProjectPortableBundle,
   syncProjectToCloud,
@@ -137,25 +138,33 @@ export const CloudSyncDialog: React.FC<CloudSyncDialogProps> = ({
     if (!activeProject) return;
     try {
       setBusyProvider('bundle');
-      const file = await exportProjectPortableBundle(activeProject.id);
+      const file = useSystemShare
+        ? await exportProjectShareableContainer(activeProject.id)
+        : await exportProjectPortableBundle(activeProject.id);
       if (
         useSystemShare &&
         typeof navigator !== 'undefined' &&
         'canShare' in navigator &&
         navigator.canShare({ files: [file] })
       ) {
-        await navigator.share({
-          title: activeProject.name,
-          files: [file]
-        });
-      } else {
-        const url = URL.createObjectURL(file);
-        const a = window.document.createElement('a');
-        a.href = url;
-        a.download = file.name;
-        a.click();
-        URL.revokeObjectURL(url);
+        try {
+          await navigator.share({
+            title: activeProject.name,
+            files: [file]
+          });
+          return;
+        } catch (shareErr) {
+          if (shareErr instanceof Error && shareErr.name === 'AbortError') return;
+        }
       }
+      const url = URL.createObjectURL(file);
+      const a = window.document.createElement('a');
+      a.href = url;
+      a.download = file.name;
+      window.document.body.appendChild(a);
+      a.click();
+      window.document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 3000);
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') return;
       setStatusMsg({
@@ -367,7 +376,7 @@ export const CloudSyncDialog: React.FC<CloudSyncDialogProps> = ({
             <input
               ref={importInputRef}
               type="file"
-              accept=".zip,.json,application/zip,application/json"
+              accept=".zip,.pdf,.json,application/zip,application/pdf,application/json"
               hidden
               onChange={handleImportBundle}
             />
