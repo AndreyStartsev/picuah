@@ -4,23 +4,28 @@ import * as pdfjsLib from 'pdfjs-dist';
 import QRCode from 'qrcode';
 import {
   ArrowLeft,
+  Camera,
   Check,
   Cloud,
   Copy,
   Download,
-  Expand,
+  FileDown,
   FilePlus2,
   FileText,
+  FileUp,
   FolderOpen,
   FolderPlus,
   ListChecks,
   MapPin,
+  Mic,
+  MoreHorizontal,
   QrCode,
   Search,
+  Settings2,
   Share2,
-  Shrink,
   StickyNote,
   Trash2,
+  Video,
   Wifi,
   WifiOff
 } from 'lucide-react';
@@ -29,6 +34,7 @@ import {
   AnnotationCategory,
   AnnotationStatus,
   Language,
+  LocationItem,
   MediaAttachment,
   PdfDocument
 } from './types';
@@ -44,8 +50,13 @@ import {
   exportProjectShareableContainer,
   importProjectPortableBundle
 } from './services/cloudSync';
+import {
+  getLocationFullLabel,
+  getLocationGroupLabel,
+  parseLocationsFile
+} from './services/locationParser';
 import { PdfBlueprintViewer, QuickPinAction } from './components/PdfBlueprintViewer';
-import { AnnotationSheet } from './components/AnnotationSheet';
+import { AnnotationEditor, AnnotationSheet } from './components/AnnotationSheet';
 import { QuickCaptureOverlay, QuickCaptureSession } from './components/QuickCaptureOverlay';
 import { CloudSyncDialog } from './components/CloudSyncDialog';
 import { GlobalRemarksPanel } from './components/GlobalRemarksPanel';
@@ -60,11 +71,20 @@ export const App: React.FC = () => {
     return saved === 'he' || saved === 'en' || saved === 'ru' ? saved : 'ru';
   });
 
+  // Viewport role posture: >= 1024px = Office Prep, Analysis & Report Workstation; < 1024px = Streamlined Site Field Capture
+  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true
+  );
+  const [isInspectorOpen, setIsInspectorOpen] = useState<boolean>(true);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
+  const [isDragActive, setIsDragActive] = useState<boolean>(false);
+
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [activeDocumentId, setActiveDocumentId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [activeTab, setActiveTab] = useState<'drawings' | 'remarks'>('drawings');
   const [globalSearch, setGlobalSearch] = useState<string>('');
+  const [activeWalkLocation, setActiveWalkLocation] = useState<string>('');
 
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
   const [highlightedAnnotationId, setHighlightedAnnotationId] = useState<string | null>(null);
@@ -96,7 +116,10 @@ export const App: React.FC = () => {
 
   const pdfUploadInputRef = useRef<HTMLInputElement | null>(null);
   const projectImportInputRef = useRef<HTMLInputElement | null>(null);
+  const multiDropInputRef = useRef<HTMLInputElement | null>(null);
   const unsavedProjectNoteIdRef = useRef<string | null>(null);
+
+  // Pin-bound quick mobile media inputs
   const quickMobilePhotoRef = useRef<HTMLInputElement | null>(null);
   const quickMobileVideoRef = useRef<HTMLInputElement | null>(null);
   const quickMobileAudioRef = useRef<HTMLInputElement | null>(null);
@@ -107,7 +130,22 @@ export const App: React.FC = () => {
     type: 'photo' | 'video' | 'audio';
   } | null>(null);
 
+  // Project-level 1-tap field dock media inputs
+  const projectQuickPhotoRef = useRef<HTMLInputElement | null>(null);
+  const projectQuickVideoRef = useRef<HTMLInputElement | null>(null);
+  const projectQuickAudioRef = useRef<HTMLInputElement | null>(null);
+
   const t = translations[lang];
+
+  // Track responsive desktop/mobile posture dynamically
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const onChange = (ev: MediaQueryListEvent) => setIsDesktop(ev.matches);
+    setIsDesktop(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   // Request persistent storage on iPhone / Android so browser never evicts drawings & media
   useEffect(() => {
@@ -142,7 +180,7 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Sync native browser Fullscreen API state (Esc / Android back gesture)
+  // Sync native browser Fullscreen API state
   useEffect(() => {
     const onFsChange = () => {
       const docAny = document as Document & { webkitFullscreenElement?: Element | null };
@@ -194,7 +232,7 @@ export const App: React.FC = () => {
     }
   };
 
-  // Seed initial structural plan & standard templates on first launch
+  // Seed initial structural plan on first launch
   useEffect(() => {
     seedInitialWorkspaceIfEmpty().then((projId) => {
       setActiveProjectId((prev) => prev || projId);
@@ -215,6 +253,63 @@ export const App: React.FC = () => {
       setActiveProjectId(activeProject.id);
     }
   }, [activeProject, activeProjectId]);
+
+  // Restore sticky Active Walk Location per project
+  useEffect(() => {
+    if (!activeProject) {
+      setActiveWalkLocation('');
+      return;
+    }
+    const savedLoc = localStorage.getItem(`picuah_walk_loc_${activeProject.id}`) || '';
+    setActiveWalkLocation(savedLoc);
+  }, [activeProject?.id]);
+
+  const handleWalkLocationChange = (nextLoc: string) => {
+    setActiveWalkLocation(nextLoc);
+    if (activeProject) {
+      if (nextLoc) {
+        localStorage.setItem(`picuah_walk_loc_${activeProject.id}`, nextLoc);
+      } else {
+        localStorage.removeItem(`picuah_walk_loc_${activeProject.id}`);
+      }
+    }
+  };
+
+  // Build grouped checked location options for the Walk Location selector
+  const walkLocationGroups = useMemo(() => {
+    const checkedList = activeProject?.checkedLocations || [];
+    const checkedSet = new Set(checkedList);
+    const grouped = new Map<string, Array<{ value: string; label: string }>>();
+    const ungrouped: Array<{ value: string; label: string }> = [];
+    const included = new Set<string>();
+
+    for (const loc of allLocations) {
+      const full = getLocationFullLabel(loc);
+      if (!checkedSet.has(full) && !checkedSet.has(loc.name)) continue;
+      included.add(full);
+      const grp = getLocationGroupLabel(loc);
+      if (grp) {
+        const arr = grouped.get(grp) || [];
+        arr.push({ value: full, label: loc.name });
+        grouped.set(grp, arr);
+      } else {
+        ungrouped.push({ value: full, label: loc.name });
+      }
+    }
+
+    for (const raw of checkedList) {
+      if (!included.has(raw)) {
+        included.add(raw);
+        ungrouped.push({ value: raw, label: raw });
+      }
+    }
+
+    if (activeWalkLocation && !included.has(activeWalkLocation)) {
+      ungrouped.unshift({ value: activeWalkLocation, label: activeWalkLocation });
+    }
+
+    return { grouped, ungrouped, totalCount: included.size };
+  }, [allLocations, activeProject?.checkedLocations, activeWalkLocation]);
 
   const documents =
     useLiveQuery(
@@ -255,7 +350,9 @@ export const App: React.FC = () => {
   const documentAnnotations = useMemo(
     () =>
       activeDocument
-        ? projectAnnotations.filter((a) => a.documentId === activeDocument.id)
+        ? projectAnnotations
+            .filter((a) => a.documentId === activeDocument.id)
+            .sort((a, b) => a.pinNumber - b.pinNumber)
         : [],
     [projectAnnotations, activeDocument]
   );
@@ -263,6 +360,15 @@ export const App: React.FC = () => {
   const selectedAnnotation = useMemo(
     () => projectAnnotations.find((a) => a.id === selectedAnnotationId) || null,
     [projectAnnotations, selectedAnnotationId]
+  );
+
+  // Selected pin belonging to the currently opened PDF sheet (for Desktop Split-View Inspector)
+  const selectedDocAnnotation = useMemo(
+    () =>
+      activeDocument && selectedAnnotation && selectedAnnotation.documentId === activeDocument.id
+        ? selectedAnnotation
+        : null,
+    [activeDocument, selectedAnnotation]
   );
 
   const selectedAnnotationMedia = useMemo(
@@ -293,25 +399,55 @@ export const App: React.FC = () => {
     return map;
   }, [projectMedia]);
 
-  // Upload one or more PDF drawings into IndexedDB
-  const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0 || !activeProject) return;
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    window.setTimeout(() => {
+      setToastMessage((curr) => (curr === msg ? null : curr));
+    }, 2600);
+  };
 
+  // Detect whether a .pdf file is actually an embedded Picuah project archive (%%PICUAH_ZIP_V2%%)
+  const isPicuahContainerPdf = async (file: File): Promise<boolean> => {
+    const low = file.name.toLowerCase();
+    if (low.endsWith('.picuah.pdf')) return true;
+    if (!low.endsWith('.pdf')) return false;
+    try {
+      const headSlice = new Uint8Array(await file.slice(0, 65536).arrayBuffer());
+      const marker = [37, 37, 80, 73, 67, 85, 65, 72, 95, 90, 73, 80, 95, 86, 50, 37, 37];
+      for (let i = 0; i <= headSlice.length - marker.length; i++) {
+        if (headSlice[i] === 37 && headSlice[i + 2] === 80) {
+          let match = true;
+          for (let j = 0; j < marker.length; j++) {
+            if (headSlice[i + j] !== marker[j]) {
+              match = false;
+              break;
+            }
+          }
+          if (match) return true;
+        }
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  };
+
+  const ingestPdfFiles = async (pdfFiles: File[], openAfterUpload: boolean) => {
+    if (pdfFiles.length === 0 || !activeProject) return;
     setIsUploadingPdf(true);
     try {
       let lastDocId: string | null = null;
-      for (const file of Array.from(files)) {
-        if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
-          continue;
-        }
+      let currentDocCount = documents.length;
+
+      for (const file of pdfFiles) {
         const buffer = await file.arrayBuffer();
         const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
         const pageCount = pdf.numPages;
         await pdf.destroy();
 
+        currentDocCount += 1;
         const codeMatch = file.name.match(/^([A-Za-zА-Яа-я0-9]+-[0-9]+)/);
-        const sheetCode = codeMatch ? codeMatch[1].toUpperCase() : `PDF-${documents.length + 1}`;
+        const sheetCode = codeMatch ? codeMatch[1].toUpperCase() : `PDF-${currentDocCount}`;
         const docId = generateId('doc');
 
         await db.documents.add({
@@ -329,17 +465,139 @@ export const App: React.FC = () => {
         lastDocId = docId;
       }
 
-      if (lastDocId) {
+      if (lastDocId && openAfterUpload && pdfFiles.length === 1) {
         setActiveDocumentId(lastDocId);
         setCurrentPage(1);
+      } else if (lastDocId) {
+        showToast(`PDF +${pdfFiles.length}`);
       }
     } catch (err) {
       console.error('PDF upload failed:', err);
       alert('Не удалось прочитать PDF-файл.');
     } finally {
       setIsUploadingPdf(false);
-      e.target.value = '';
     }
+  };
+
+  const ingestLocationsFileDirectly = async (file: File) => {
+    const entries = await parseLocationsFile(file);
+    if (entries.length === 0) return 0;
+
+    const existingMap = new Map<string, LocationItem>();
+    for (const loc of allLocations) {
+      existingMap.set(getLocationFullLabel(loc).toLowerCase(), loc);
+    }
+    const nextChecked = new Set(activeProject?.checkedLocations || []);
+    const now = Date.now();
+
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      const fullLabel = getLocationFullLabel(entry);
+      const key = fullLabel.toLowerCase();
+      const existing = existingMap.get(key);
+
+      if (existing) {
+        const mergedTags = Array.from(new Set([...(existing.tags || []), ...entry.tags]));
+        await db.locations.update(existing.id, {
+          building: entry.building || existing.building,
+          floor: entry.floor || existing.floor,
+          zone: entry.zone || existing.zone,
+          tags: mergedTags
+        });
+      } else {
+        const created: LocationItem = {
+          id: generateId('loc'),
+          name: entry.name,
+          building: entry.building,
+          floor: entry.floor,
+          zone: entry.zone,
+          tags: entry.tags,
+          createdAt: now + i
+        };
+        await db.locations.add(created);
+        existingMap.set(key, created);
+      }
+
+      if (entry.checked === false) {
+        nextChecked.delete(fullLabel);
+      } else {
+        nextChecked.add(fullLabel);
+      }
+    }
+
+    if (activeProject) {
+      await db.projects.update(activeProject.id, {
+        checkedLocations: Array.from(nextChecked),
+        updatedAt: Date.now()
+      });
+    }
+    showToast(`${t.locationsImportedToast}: +${entries.length}`);
+    return entries.length;
+  };
+
+  // Unified Desktop Workstation File Router (handles PDFs, .csv/.txt/.json locations, and .picuah.zip/.pdf field bundles)
+  const handleUnifiedFilesDrop = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
+
+    const pdfDrawings: File[] = [];
+
+    for (const file of files) {
+      const low = file.name.toLowerCase();
+
+      if (low.endsWith('.zip')) {
+        await handleImportProjectFile(file);
+        continue;
+      }
+
+      if (low.endsWith('.pdf') || file.type === 'application/pdf') {
+        if (await isPicuahContainerPdf(file)) {
+          await handleImportProjectFile(file);
+        } else {
+          pdfDrawings.push(file);
+        }
+        continue;
+      }
+
+      if (low.endsWith('.json')) {
+        try {
+          const rawText = await file.text();
+          const parsed = JSON.parse(rawText);
+          if (parsed && typeof parsed === 'object' && 'project' in parsed && 'annotations' in parsed) {
+            await handleImportProjectFile(file);
+          } else {
+            await ingestLocationsFileDirectly(file);
+          }
+        } catch {
+          alert('Не удалось прочитать JSON-файл.');
+        }
+        continue;
+      }
+
+      if (
+        low.endsWith('.csv') ||
+        low.endsWith('.tsv') ||
+        low.endsWith('.txt') ||
+        low.endsWith('.md')
+      ) {
+        await ingestLocationsFileDirectly(file);
+      }
+    }
+
+    if (pdfDrawings.length > 0) {
+      await ingestPdfFiles(pdfDrawings, false);
+    }
+  };
+
+  // Upload one or more PDF drawings via button
+  const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    const list = Array.from(files).filter(
+      (f) => f.name.toLowerCase().endsWith('.pdf') || f.type === 'application/pdf'
+    );
+    e.target.value = '';
+    await ingestPdfFiles(list, true);
   };
 
   const handleCreateProject = async (e: React.FormEvent) => {
@@ -382,13 +640,6 @@ export const App: React.FC = () => {
     });
   };
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    window.setTimeout(() => {
-      setToastMessage((curr) => (curr === msg ? null : curr));
-    }, 2600);
-  };
-
   const isMobileDevice = () =>
     typeof navigator !== 'undefined' &&
     (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
@@ -410,6 +661,7 @@ export const App: React.FC = () => {
     return 'audio/mp4';
   };
 
+  // Pin-level quick mobile media handler
   const handleQuickMobileMediaPicked = async (
     e: React.ChangeEvent<HTMLInputElement>,
     mediaType: 'photo' | 'video' | 'audio'
@@ -434,6 +686,7 @@ export const App: React.FC = () => {
       xPercent: coords.xPercent,
       yPercent: coords.yPercent,
       text: '',
+      location: activeWalkLocation || undefined,
       category: activeProject.category || '',
       status: 'open',
       createdAt: now,
@@ -464,6 +717,112 @@ export const App: React.FC = () => {
     showToast(`${t.quickSavedToast} #${pinNumber}`);
   };
 
+  // Project-level 1-tap mobile dock media handler (Photo / Video / Android Audio without opening a drawing)
+  const handleProjectQuickMediaPicked = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    mediaType: 'photo' | 'video' | 'audio'
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !activeProject) return;
+
+    const projectOnlyNotes = projectAnnotations.filter((a) => !a.documentId);
+    const maxNum = projectOnlyNotes.reduce((max, a) => Math.max(max, a.pinNumber), 0);
+    const now = Date.now();
+    const noteNumber = maxNum + 1;
+    const noteId = generateId('note');
+
+    const newNote: Annotation = {
+      id: noteId,
+      projectId: activeProject.id,
+      documentId: '',
+      pinNumber: noteNumber,
+      pageNumber: 0,
+      xPercent: 0,
+      yPercent: 0,
+      text: '',
+      location: activeWalkLocation || undefined,
+      category: activeProject.category || '',
+      status: 'open',
+      createdAt: now,
+      updatedAt: now,
+      syncState: 'pending'
+    };
+
+    const fallbackExt = mediaType === 'photo' ? 'jpg' : mediaType === 'video' ? 'mp4' : 'm4a';
+    const ext = file.name.split('.').pop() || fallbackExt;
+    const mediaItem: MediaAttachment = {
+      id: generateId('med'),
+      annotationId: noteId,
+      documentId: '',
+      projectId: activeProject.id,
+      type: mediaType,
+      mimeType: inferMediaMime(file, mediaType, ext),
+      blob: file,
+      fileName: `Note${noteNumber}_${mediaType}_${now}.${ext}`,
+      createdAt: now,
+      syncState: 'pending'
+    };
+
+    await db.annotations.add(newNote);
+    await db.media.add(mediaItem);
+    await db.projects.update(activeProject.id, { updatedAt: now });
+    setSelectedAnnotationId(noteId);
+    showToast(`${t.quickSavedToast} #${noteNumber}`);
+  };
+
+  // Trigger 1-tap capture from Mobile Field Bottom Dock on Project Hub
+  const handleProjectDockQuickAction = async (mode: 'photo' | 'video' | 'audio' | 'note') => {
+    if (!activeProject) return;
+
+    if (mode === 'note') {
+      await handleCreateProjectNote();
+      return;
+    }
+
+    if ((mode === 'photo' || mode === 'video') && isMobileDevice()) {
+      if (mode === 'photo') projectQuickPhotoRef.current?.click();
+      else projectQuickVideoRef.current?.click();
+      return;
+    }
+
+    if (mode === 'audio' && isAndroidDevice()) {
+      projectQuickAudioRef.current?.click();
+      return;
+    }
+
+    // Synchronous getUserMedia inside user gesture for iOS Safari / Desktop fallback
+    const audioStreamPromise =
+      mode === 'audio' && navigator.mediaDevices && 'getUserMedia' in navigator.mediaDevices
+        ? navigator.mediaDevices.getUserMedia({ audio: true })
+        : undefined;
+
+    const projectOnlyNotes = projectAnnotations.filter((a) => !a.documentId);
+    const maxNum = projectOnlyNotes.reduce((max, a) => Math.max(max, a.pinNumber), 0);
+    const now = Date.now();
+    const newNote: Annotation = {
+      id: generateId('note'),
+      projectId: activeProject.id,
+      documentId: '',
+      pinNumber: maxNum + 1,
+      pageNumber: 0,
+      xPercent: 0,
+      yPercent: 0,
+      text: '',
+      location: activeWalkLocation || undefined,
+      category: activeProject.category || '',
+      status: 'open',
+      createdAt: now,
+      updatedAt: now,
+      syncState: 'pending'
+    };
+    await db.annotations.add(newNote);
+    await db.projects.update(activeProject.id, { updatedAt: now });
+    setSelectedAnnotationId(newNote.id);
+    setIsAnnotationSheetOpen(false);
+    setQuickSession({ mode, annotation: newNote, audioStreamPromise });
+  };
+
   const handleQuickPinAction = async (
     action: QuickPinAction,
     pageNumber: number,
@@ -472,7 +831,6 @@ export const App: React.FC = () => {
   ) => {
     if (!activeProject || !activeDocument) return;
 
-    // Native mobile camera for photo/video, plus native Android system voice recorder for audio
     if (
       ((action === 'photo' || action === 'video') && isMobileDevice()) ||
       (action === 'audio' && isAndroidDevice())
@@ -488,7 +846,6 @@ export const App: React.FC = () => {
       return;
     }
 
-    // Request microphone synchronously inside user click stack for iOS Safari
     const audioStreamPromise =
       action === 'audio' && navigator.mediaDevices && 'getUserMedia' in navigator.mediaDevices
         ? navigator.mediaDevices.getUserMedia({ audio: true })
@@ -505,6 +862,7 @@ export const App: React.FC = () => {
       xPercent,
       yPercent,
       text: '',
+      location: activeWalkLocation || undefined,
       category: activeProject.category || '',
       status: 'open',
       createdAt: now,
@@ -518,7 +876,13 @@ export const App: React.FC = () => {
 
     if (action === 'card') {
       setQuickSession(null);
-      setIsAnnotationSheetOpen(true);
+      // On Desktop Split-View (non-fullscreen), inspect inline in right pane instead of blocking the drawing
+      if (isDesktop && !isFullscreen) {
+        setIsInspectorOpen(true);
+        setIsAnnotationSheetOpen(false);
+      } else {
+        setIsAnnotationSheetOpen(true);
+      }
     } else {
       setIsAnnotationSheetOpen(false);
       setQuickSession({ mode: action, annotation: newAnn, audioStreamPromise });
@@ -539,6 +903,7 @@ export const App: React.FC = () => {
       xPercent: 0,
       yPercent: 0,
       text: '',
+      location: activeWalkLocation || undefined,
       category: activeProject.category || '',
       status: 'open',
       createdAt: now,
@@ -576,6 +941,18 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleQuickStatusChange = async (annotationId: string, nextStatus: AnnotationStatus) => {
+    const now = Date.now();
+    await db.annotations.update(annotationId, {
+      status: nextStatus,
+      updatedAt: now,
+      syncState: 'pending'
+    });
+    if (activeProject) {
+      await db.projects.update(activeProject.id, { updatedAt: now });
+    }
+  };
+
   const handleCloseAnnotationSheet = async () => {
     setIsAnnotationSheetOpen(false);
     const draftId = unsavedProjectNoteIdRef.current;
@@ -585,13 +962,8 @@ export const App: React.FC = () => {
         db.annotations.get(draftId),
         db.media.where('annotationId').equals(draftId).count()
       ]);
-      if (
-        ann &&
-        !ann.documentId &&
-        !ann.text.trim() &&
-        !(ann.location || '').trim() &&
-        attachedCount === 0
-      ) {
+      // Only discard an untouched blank draft (ignore auto-prefilled walk location if user typed nothing & attached nothing)
+      if (ann && !ann.documentId && !ann.text.trim() && attachedCount === 0) {
         await db.annotations.delete(draftId);
         setSelectedAnnotationId(null);
       }
@@ -619,6 +991,9 @@ export const App: React.FC = () => {
     setCurrentPage(ann.pageNumber);
     setSelectedAnnotationId(ann.id);
     setHighlightedAnnotationId(ann.id);
+    if (isDesktop) {
+      setIsInspectorOpen(true);
+    }
   };
 
   const canNativeShareFiles =
@@ -639,7 +1014,6 @@ export const App: React.FC = () => {
   const handleExportProjectFile = async (useNativeShare: boolean) => {
     if (!activeProject || isTransferringProject) return;
 
-    // If a large project package was already prepared on the previous tap, share it synchronously right inside the user gesture!
     if (useNativeShare && preparedShareFile) {
       const readyFile = preparedShareFile;
       setPreparedShareFile(null);
@@ -669,7 +1043,6 @@ export const App: React.FC = () => {
             return;
           } catch (shareErr) {
             if (shareErr instanceof Error && shareErr.name === 'AbortError') return;
-            // If user gesture expired while packing a huge video project, cache file for instant 1-tap share OR download automatically
             if (shareErr instanceof Error && shareErr.name === 'NotAllowedError') {
               setPreparedShareFile(shareFile);
               downloadFileLocally(shareFile);
@@ -728,16 +1101,20 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleExportProjectSummaryReport = async () => {
+  const handleExportProjectSummaryReport = async (
+    targetAnnotations?: Annotation[],
+    filterSummary?: string
+  ) => {
     if (!activeProject) return;
     setIsExportingReport(true);
     try {
       await exportProjectNotesSummaryReport({
         project: activeProject,
         documents,
-        annotations: projectAnnotations,
+        annotations: targetAnnotations || projectAnnotations,
         mediaByAnnotation: mediaByAnnotationMap,
-        lang
+        lang,
+        filterSummary
       });
     } catch (err) {
       console.error('Project summary report failed:', err);
@@ -751,26 +1128,64 @@ export const App: React.FC = () => {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
+  const renderWalkLocationOptions = () => (
+    <>
+      <option value="">{t.activeWalkLocationNone}</option>
+      {walkLocationGroups.ungrouped.map((opt) => (
+        <option key={opt.value} value={opt.value}>
+          {opt.label}
+        </option>
+      ))}
+      {Array.from(walkLocationGroups.grouped.entries()).map(([grpLabel, opts]) => (
+        <optgroup key={grpLabel} label={grpLabel}>
+          {opts.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </>
+  );
+
   return (
     <div className="app-frame">
-      {/* Top Technical Title-Block Header (hidden when viewing a drawing in immersive fullscreen) */}
+      {/* Top Bar: Clean & minimal on Mobile Field view; Full workstation controls on Desktop */}
       {!(activeDocument && isFullscreen) && (
         <header className="topbar">
           <div className="topbar-start">
             {activeDocument ? (
-              <button
-                type="button"
-                className="btn-back-drawings"
-                onClick={() => {
-                  setActiveDocumentId(null);
-                  setHighlightedAnnotationId(null);
-                }}
-                aria-label={t.backToDrawings}
-              >
-                <ArrowLeft size={16} className="rtl-flip" />
-                <span className="hide-xxs">{t.backToDrawings}</span>
-              </button>
-            ) : (
+              <>
+                <button
+                  type="button"
+                  className="btn-back-drawings"
+                  onClick={() => {
+                    setActiveDocumentId(null);
+                    setHighlightedAnnotationId(null);
+                  }}
+                  aria-label={t.backToDrawings}
+                >
+                  <ArrowLeft size={16} className="rtl-flip" />
+                  <span className="hide-xxs">{t.backToDrawings}</span>
+                </button>
+
+                <select
+                  className="active-sheet-switcher"
+                  value={activeDocument.id}
+                  onChange={(e) => {
+                    setActiveDocumentId(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  aria-label={t.drawingsRegister}
+                >
+                  {documents.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.sheetCode} — {d.name}
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : isDesktop ? (
               <div className="brand-lockup">
                 <span className="brand-mark" aria-hidden="true" />
                 <div>
@@ -778,80 +1193,89 @@ export const App: React.FC = () => {
                   <div className="brand-sub">{t.appSubtitle}</div>
                 </div>
               </div>
-            )}
-
-            {activeDocument && (
-              <select
-                className="active-sheet-switcher"
-                value={activeDocument.id}
-                onChange={(e) => {
-                  setActiveDocumentId(e.target.value);
-                  setCurrentPage(1);
-                }}
-                aria-label={t.drawingsRegister}
-              >
-                {documents.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.sheetCode} — {d.name}
-                  </option>
-                ))}
-              </select>
+            ) : (
+              /* Mobile Project Hub Topbar: inline project switcher without bulky office title-block */
+              <div className="mobile-brand-project-bar">
+                <span className="brand-mark" aria-hidden="true" />
+                <label className="sr-only" htmlFor="mobile-topbar-project">
+                  {t.projects}
+                </label>
+                <select
+                  id="mobile-topbar-project"
+                  className="topbar-project-select"
+                  value={activeProject?.id || ''}
+                  onChange={(e) => setActiveProjectId(e.target.value)}
+                >
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.code} — {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
             )}
           </div>
 
           <div className="topbar-end">
-            <span className={`net-pill hide-xxs ${isOnline ? 'is-online' : 'is-offline'}`}>
-              {isOnline ? <Wifi size={13} /> : <WifiOff size={13} />}
-              <span className="hide-xs">{isOnline ? t.onlineStatus : t.offlineStatus}</span>
+            <span
+              className={`net-pill ${isOnline ? 'is-online' : 'is-offline'}`}
+              title={isOnline ? t.onlineStatus : t.offlineStatus}
+            >
+              {isOnline ? <Wifi size={14} /> : <WifiOff size={14} />}
+              {isDesktop && <span>{isOnline ? t.onlineStatus : t.offlineStatus}</span>}
             </span>
 
-            <button
-              type="button"
-              className="btn-top-action"
-              onClick={handleToggleFullscreen}
-              title={isFullscreen ? t.exitFullscreen : t.enterFullscreen}
-              aria-label={isFullscreen ? t.exitFullscreen : t.enterFullscreen}
-            >
-              {isFullscreen ? <Shrink size={15} /> : <Expand size={15} />}
-            </button>
-
-            <button
-              type="button"
-              className="btn-top-action"
-              onClick={() => setIsQrOpen(true)}
-              title={t.mobileQrTitle}
-            >
-              <QrCode size={15} />
-              <span className="hide-xs">{t.mobileQrBtn}</span>
-            </button>
-
-            <button
-              type="button"
-              className="btn-top-action"
-              onClick={() => setIsCloudOpen(true)}
-              title={t.cloudModalTitle}
-            >
-              <Cloud size={15} />
-              <span className="hide-xs">{t.cloudSync}</span>
-            </button>
-
-            <div className="lang-switcher" role="group" aria-label="Language">
-              {(['ru', 'he', 'en'] as Language[]).map((code) => (
+            {isDesktop ? (
+              <>
                 <button
-                  key={code}
                   type="button"
-                  className={`lang-btn ${lang === code ? 'is-active' : ''}`}
-                  onClick={() => setLang(code)}
+                  className="btn-top-action"
+                  onClick={() => setIsQrOpen(true)}
+                  title={t.mobileQrTitle}
                 >
-                  {code === 'ru' ? 'RU' : code === 'he' ? 'עב' : 'EN'}
+                  <QrCode size={15} />
+                  <span>{t.mobileQrBtn}</span>
                 </button>
-              ))}
-            </div>
+
+                <button
+                  type="button"
+                  className="btn-top-action"
+                  onClick={() => setIsCloudOpen(true)}
+                  title={t.cloudModalTitle}
+                >
+                  <Cloud size={15} />
+                  <span>{t.cloudSync}</span>
+                </button>
+
+                <div className="lang-switcher" role="group" aria-label="Language">
+                  {(['ru', 'he', 'en'] as Language[]).map((code) => (
+                    <button
+                      key={code}
+                      type="button"
+                      className={`lang-btn ${lang === code ? 'is-active' : ''}`}
+                      onClick={() => setLang(code)}
+                    >
+                      {code === 'ru' ? 'RU' : code === 'he' ? 'עב' : 'EN'}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="btn-top-action btn-mobile-more"
+                onClick={() => setIsMobileMenuOpen(true)}
+                aria-label={t.moreActionsBtn}
+                title={t.moreActionsBtn}
+              >
+                <MoreHorizontal size={19} />
+              </button>
+            )}
           </div>
         </header>
       )}
 
-      {/* Hidden PDF File Input & Synchronous iOS Safari Quick Camera Inputs */}
+      {/* Hidden File & Synchronous Mobile Media Capture Inputs */}
       <input
         ref={pdfUploadInputRef}
         type="file"
@@ -868,7 +1292,22 @@ export const App: React.FC = () => {
         onChange={(e) => {
           const f = e.target.files?.[0];
           e.target.value = '';
-          if (f) handleImportProjectFile(f);
+          if (f) void handleImportProjectFile(f);
+        }}
+      />
+      <input
+        ref={multiDropInputRef}
+        type="file"
+        accept=".pdf,.csv,.tsv,.txt,.md,.json,.zip,application/pdf,application/zip,application/json,text/csv,text/plain"
+        multiple
+        hidden
+        onChange={(e) => {
+          const fl = e.target.files;
+          if (fl && fl.length > 0) {
+            const copy = Array.from(fl);
+            e.target.value = '';
+            void handleUnifiedFilesDrop(copy);
+          }
         }}
       />
       <input
@@ -895,10 +1334,38 @@ export const App: React.FC = () => {
         hidden
         onChange={(e) => handleQuickMobileMediaPicked(e, 'audio')}
       />
+      <input
+        ref={projectQuickPhotoRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        hidden
+        onChange={(e) => handleProjectQuickMediaPicked(e, 'photo')}
+      />
+      <input
+        ref={projectQuickVideoRef}
+        type="file"
+        accept="video/*"
+        capture="environment"
+        hidden
+        onChange={(e) => handleProjectQuickMediaPicked(e, 'video')}
+      />
+      <input
+        ref={projectQuickAudioRef}
+        type="file"
+        accept="audio/*"
+        capture
+        hidden
+        onChange={(e) => handleProjectQuickMediaPicked(e, 'audio')}
+      />
 
-      {/* Main Content Area: Full-Bleed Blueprint Viewer OR Project Drawing Register & Remarks Log */}
+      {/* Main Content Area: Blueprint Workspace (Split-View on Desktop, Clean Full-Bleed on Mobile) OR Project Hub */}
       {activeDocument ? (
-        <main className="workspace-canvas-main">
+        <main
+          className={`workspace-canvas-main ${
+            isDesktop && !isFullscreen && isInspectorOpen ? 'is-split-desktop' : ''
+          }`}
+        >
           <PdfBlueprintViewer
             document={activeDocument}
             annotations={documentAnnotations}
@@ -911,14 +1378,102 @@ export const App: React.FC = () => {
             onSelectPin={(ann) => {
               setQuickSession(null);
               setSelectedAnnotationId(ann.id);
-              setIsAnnotationSheetOpen(true);
+              if (isDesktop && !isFullscreen) {
+                setIsInspectorOpen(true);
+                setIsAnnotationSheetOpen(false);
+              } else {
+                setIsAnnotationSheetOpen(true);
+              }
             }}
             onExportReport={handleExportPdfReport}
             isExportingReport={isExportingReport}
             isFullscreen={isFullscreen}
             onToggleFullscreen={handleToggleFullscreen}
+            isDesktop={isDesktop}
+            isInspectorOpen={isInspectorOpen}
+            onToggleInspector={() => setIsInspectorOpen((v) => !v)}
             lang={lang}
           />
+
+          {/* Desktop Split-View Right Inspector Sidebar (Review field audio/photos & edit formal report text next to drawing) */}
+          {isDesktop && !isFullscreen && isInspectorOpen && (
+            <aside className="desktop-inspector-pane" aria-label={t.inspectorPanelTitle}>
+              <div className="inspector-pins-strip">
+                <div className="inspector-pins-header">
+                  <strong>
+                    {t.sheetPinsListTitle} ({documentAnnotations.length})
+                  </strong>
+                  <button
+                    type="button"
+                    className="btn-secondary-compact"
+                    disabled={isExportingReport}
+                    onClick={handleExportPdfReport}
+                  >
+                    <FileDown size={14} />
+                    <span>{t.exportReport}</span>
+                  </button>
+                </div>
+
+                {documentAnnotations.length === 0 ? (
+                  <p className="inspector-empty-note">{t.noPinsOnSheetYet}</p>
+                ) : (
+                  <div className="inspector-pin-chips">
+                    {documentAnnotations.map((pin) => {
+                      const isSel = selectedDocAnnotation?.id === pin.id;
+                      const mCount = mediaCountByAnnotation.get(pin.id) || 0;
+                      return (
+                        <button
+                          key={pin.id}
+                          type="button"
+                          className={`inspector-pin-chip status-${pin.status} ${
+                            isSel ? 'is-selected' : ''
+                          }`}
+                          onClick={() => {
+                            if (pin.pageNumber !== currentPage) {
+                              setCurrentPage(pin.pageNumber);
+                            }
+                            setSelectedAnnotationId(pin.id);
+                            setHighlightedAnnotationId(pin.id);
+                          }}
+                          title={pin.text || `#${pin.pinNumber}`}
+                        >
+                          <span className="mono-text">#{pin.pinNumber}</span>
+                          {activeDocument.pageCount > 1 && (
+                            <span className="chip-page mono-text">p.{pin.pageNumber}</span>
+                          )}
+                          {mCount > 0 && <span className="chip-media-dot" aria-hidden="true" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="inspector-editor-scroll">
+                {selectedDocAnnotation ? (
+                  <AnnotationEditor
+                    annotation={selectedDocAnnotation}
+                    projectCategory={activeProject?.category || ''}
+                    allLocations={allLocations}
+                    checkedLocations={activeProject?.checkedLocations || []}
+                    onOpenLocationsConfig={() => setIsLocationsOpen(true)}
+                    mediaItems={selectedAnnotationMedia}
+                    active={true}
+                    mode="inline"
+                    onSaveAnnotation={handleSaveAnnotation}
+                    onDeleteAnnotation={handleDeleteAnnotation}
+                    lang={lang}
+                  />
+                ) : (
+                  <div className="inspector-placeholder-box">
+                    <p>{t.selectPinToInspectHint}</p>
+                    <p className="inspector-place-tip">{t.desktopPlacePinHint}</p>
+                  </div>
+                )}
+              </div>
+            </aside>
+          )}
+
           <QuickCaptureOverlay
             session={quickSession}
             projectCategory={activeProject?.category || ''}
@@ -937,135 +1492,179 @@ export const App: React.FC = () => {
         </main>
       ) : (
         <main
-          className="register-main"
-          onDragOver={(e) => e.preventDefault()}
+          className={`register-main ${isDragActive ? 'is-drag-over' : ''}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!isDragActive) setIsDragActive(true);
+          }}
+          onDragLeave={(e) => {
+            if (e.currentTarget === e.target) {
+              setIsDragActive(false);
+            }
+          }}
           onDrop={(e) => {
             e.preventDefault();
-            const dropped = e.dataTransfer.files?.[0];
-            if (!dropped) return;
-            const lower = dropped.name.toLowerCase();
-            if (
-              lower.endsWith('.zip') ||
-              lower.endsWith('.json') ||
-              lower.endsWith('.picuah.pdf')
-            ) {
-              handleImportProjectFile(dropped);
+            setIsDragActive(false);
+            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+              void handleUnifiedFilesDrop(e.dataTransfer.files);
             }
           }}
         >
-          {/* Project Strip & Primary Upload CTA */}
-          <section className="project-title-block">
-            <div className="project-selector-area">
-              <label className="sr-only" htmlFor="project-select">
-                {t.projects}
-              </label>
-              <div className="project-select-row">
-                <select
-                  id="project-select"
-                  className="project-dropdown"
-                  value={activeProject?.id || ''}
-                  onChange={(e) => setActiveProjectId(e.target.value)}
-                >
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.code} — {p.name}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  className="btn-secondary-compact"
-                  onClick={() => setIsNewProjectOpen(true)}
-                >
-                  <FolderPlus size={15} />
-                  <span>{t.newProject}</span>
-                </button>
-              </div>
-              {activeProject && (
-                <div className="project-location-meta">
-                  {activeProject.location && <span>{activeProject.location}</span>}
-                  <label className="project-category-inline">
-                    <span>{t.categoryLabel}:</span>
-                    <input
-                      type="text"
-                      className="field-input compact"
-                      value={activeProject.category || ''}
-                      onChange={(e) => handleProjectCategoryChange(e.target.value)}
-                      placeholder={t.categoryPlaceholder}
-                      aria-label={t.categoryLabel}
-                    />
-                  </label>
+          {isDragActive && (
+            <div className="drop-overlay-banner" role="status">
+              <FileUp size={20} />
+              <span>{t.dropActiveOverlay}</span>
+            </div>
+          )}
+
+          {isDesktop ? (
+            /* DESKTOP OFFICE PREPARATION & HANDOFF WORKSTATION */
+            <section className="project-title-block">
+              <div className="project-selector-area">
+                <label className="sr-only" htmlFor="project-select">
+                  {t.projects}
+                </label>
+                <div className="project-select-row">
+                  <select
+                    id="project-select"
+                    className="project-dropdown"
+                    value={activeProject?.id || ''}
+                    onChange={(e) => setActiveProjectId(e.target.value)}
+                  >
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.code} — {p.name}
+                      </option>
+                    ))}
+                  </select>
                   <button
                     type="button"
                     className="btn-secondary-compact"
-                    onClick={() => setIsLocationsOpen(true)}
+                    onClick={() => setIsNewProjectOpen(true)}
                   >
-                    <MapPin size={14} />
+                    <FolderPlus size={15} />
+                    <span>{t.newProject}</span>
+                  </button>
+                </div>
+
+                {activeProject && (
+                  <div className="project-location-meta">
+                    {activeProject.location && activeProject.location !== '—' && (
+                      <span>{activeProject.location}</span>
+                    )}
+                    <label className="project-category-inline">
+                      <span>{t.categoryLabel}:</span>
+                      <input
+                        type="text"
+                        className="field-input compact"
+                        value={activeProject.category || ''}
+                        onChange={(e) => handleProjectCategoryChange(e.target.value)}
+                        placeholder={t.categoryPlaceholder}
+                        aria-label={t.categoryLabel}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="btn-secondary-compact"
+                      onClick={() => setIsLocationsOpen(true)}
+                    >
+                      <MapPin size={14} />
+                      <span>
+                        {t.locationsBtn}
+                        {(activeProject.checkedLocations?.length || 0) > 0
+                          ? ` (${activeProject.checkedLocations!.length})`
+                          : ''}
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="project-cta-area">
+                <div className="project-transfer-row">
+                  <button
+                    type="button"
+                    className="btn-secondary-compact"
+                    disabled={!activeProject}
+                    onClick={handleCreateProjectNote}
+                  >
+                    <StickyNote size={15} />
+                    <span>+ {t.addProjectNoteBtn}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn-secondary-compact"
+                    disabled={isTransferringProject !== null}
+                    onClick={() => projectImportInputRef.current?.click()}
+                    title={t.importBackupJson}
+                  >
+                    <FolderOpen size={15} />
                     <span>
-                      {t.locationsBtn}
-                      {(activeProject.checkedLocations?.length || 0) > 0
-                        ? ` (${activeProject.checkedLocations!.length})`
-                        : ''}
+                      {isTransferringProject === 'import' ? t.importingProject : t.openProjectBtn}
                     </span>
                   </button>
-                  <span className="mono-text">{t.offlineReady}</span>
-                </div>
-              )}
-            </div>
 
-            <div className="project-cta-area">
-              <div className="project-transfer-row">
-                <button
-                  type="button"
-                  className="btn-secondary-compact"
-                  disabled={!activeProject || isTransferringProject !== null}
-                  onClick={() => handleExportProjectFile(false)}
-                  title={t.exportBackupJson}
-                >
-                  <Download size={15} />
-                  <span>
-                    {isTransferringProject === 'export' ? t.exportingProject : t.exportProjectBtn}
-                  </span>
-                </button>
-
-                {canNativeShareFiles && (
                   <button
                     type="button"
                     className="btn-secondary-compact"
                     disabled={!activeProject || isTransferringProject !== null}
-                    onClick={() => handleExportProjectFile(true)}
-                    title={t.shareViaSystem}
+                    onClick={() => handleExportProjectFile(false)}
+                    title={t.exportBackupJson}
                   >
-                    <Share2 size={15} />
-                    <span>{t.shareProjectBtn}</span>
+                    <Download size={15} />
+                    <span>
+                      {isTransferringProject === 'export' ? t.exportingProject : t.exportProjectBtn}
+                    </span>
                   </button>
-                )}
+
+                  <button
+                    type="button"
+                    className="btn-primary-upload"
+                    disabled={isUploadingPdf || !activeProject}
+                    onClick={() => pdfUploadInputRef.current?.click()}
+                  >
+                    <FilePlus2 size={18} />
+                    <span>{isUploadingPdf ? t.uploadingPdf : t.uploadPdf}</span>
+                  </button>
+                </div>
 
                 <button
                   type="button"
-                  className="btn-secondary-compact"
-                  disabled={isTransferringProject !== null}
-                  onClick={() => projectImportInputRef.current?.click()}
-                  title={t.importBackupJson}
+                  className="desktop-dropzone-strip"
+                  onClick={() => multiDropInputRef.current?.click()}
                 >
-                  <FolderOpen size={15} />
-                  <span>
-                    {isTransferringProject === 'import' ? t.importingProject : t.openProjectBtn}
-                  </span>
+                  <FileUp size={15} />
+                  <span>{t.dropFilesHint}</span>
                 </button>
               </div>
-
+            </section>
+          ) : (
+            /* MOBILE FIELD STRIP: Zero administrative noise — just Sticky Active Walk Location */
+            <section className="mobile-walk-location-bar" aria-label={t.activeWalkLocationLabel}>
+              <MapPin size={16} className="walk-pin-icon" aria-hidden="true" />
+              <select
+                className="walk-location-select"
+                value={activeWalkLocation}
+                onChange={(e) => handleWalkLocationChange(e.target.value)}
+                aria-label={t.activeWalkLocationLabel}
+              >
+                {renderWalkLocationOptions()}
+              </select>
               <button
                 type="button"
-                className="btn-primary-upload"
-                disabled={isUploadingPdf || !activeProject}
-                onClick={() => pdfUploadInputRef.current?.click()}
+                className="btn-walk-config"
+                onClick={() => setIsLocationsOpen(true)}
+                aria-label={t.locationsBtn}
+                title={t.locationsBtn}
               >
-                <FilePlus2 size={18} />
-                <span>{isUploadingPdf ? t.uploadingPdf : t.uploadPdf}</span>
+                <Settings2 size={16} />
+                {walkLocationGroups.totalCount > 0 && (
+                  <span className="mono-text">{walkLocationGroups.totalCount}</span>
+                )}
               </button>
-            </div>
-          </section>
+            </section>
+          )}
 
           {/* Navigation Tabs + Quick Search Shortcut */}
           <div className="register-nav-bar">
@@ -1091,7 +1690,7 @@ export const App: React.FC = () => {
               </button>
             </div>
 
-            {activeTab === 'drawings' && (
+            {activeTab === 'drawings' && isDesktop && (
               <div className="quick-search-jump">
                 <Search size={15} />
                 <input
@@ -1115,14 +1714,24 @@ export const App: React.FC = () => {
                 <FileText size={32} />
                 <h2>{t.noDrawingsYet}</h2>
                 <p>{t.noDrawingsHint}</p>
-                <button
-                  type="button"
-                  className="btn-primary-upload"
-                  onClick={() => pdfUploadInputRef.current?.click()}
-                >
-                  <FilePlus2 size={17} />
-                  <span>{t.uploadPdf}</span>
-                </button>
+                <div className="empty-drawings-actions">
+                  <button
+                    type="button"
+                    className="btn-primary-upload"
+                    onClick={() => pdfUploadInputRef.current?.click()}
+                  >
+                    <FilePlus2 size={17} />
+                    <span>{t.uploadPdf}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary-compact"
+                    onClick={() => projectImportInputRef.current?.click()}
+                  >
+                    <FolderOpen size={16} />
+                    <span>{t.openProjectBtn}</span>
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="drawings-register-table">
@@ -1152,7 +1761,7 @@ export const App: React.FC = () => {
                             {doc.pageCount} {t.pages}
                           </span>
                           <span>{formatBytes(doc.fileSize)}</span>
-                          <span>{t.offlineReady}</span>
+                          {isDesktop && <span>{t.offlineReady}</span>}
                         </div>
                       </div>
 
@@ -1201,24 +1810,73 @@ export const App: React.FC = () => {
                 setSelectedAnnotationId(ann.id);
                 setIsAnnotationSheetOpen(true);
               }}
-              onExportProjectReport={handleExportProjectSummaryReport}
+              onQuickStatusChange={handleQuickStatusChange}
+              onExportProjectReport={(filteredAnns, summaryLabel) =>
+                void handleExportProjectSummaryReport(filteredAnns, summaryLabel)
+              }
               isExportingReport={isExportingReport}
               lang={lang}
             />
           )}
 
-          {/* Thumb-Reachable Bottom-Center Project Note Button */}
-          <div className="project-bottom-fab-wrap">
-            <button
-              type="button"
-              className="fab-project-note"
-              disabled={!activeProject}
-              onClick={handleCreateProjectNote}
-            >
-              <StickyNote size={18} />
-              <span>+ {t.addProjectNoteBtn}</span>
-            </button>
-          </div>
+          {/* Mobile Thumb-Reachable 1-Tap Field Capture Dock (Photo, Video, Audio, Note) */}
+          {!isDesktop && (
+            <nav className="mobile-capture-dock" aria-label={t.addProjectNoteBtn}>
+              <button
+                type="button"
+                className="dock-capture-btn"
+                disabled={!activeProject}
+                onClick={() => void handleProjectDockQuickAction('photo')}
+              >
+                <Camera size={18} />
+                <span>{t.takePhoto}</span>
+              </button>
+              <button
+                type="button"
+                className="dock-capture-btn"
+                disabled={!activeProject}
+                onClick={() => void handleProjectDockQuickAction('video')}
+              >
+                <Video size={18} />
+                <span>{t.recordVideo}</span>
+              </button>
+              <button
+                type="button"
+                className="dock-capture-btn"
+                disabled={!activeProject}
+                onClick={() => void handleProjectDockQuickAction('audio')}
+              >
+                <Mic size={18} />
+                <span>{t.recordAudio}</span>
+              </button>
+              <button
+                type="button"
+                className="dock-capture-btn is-primary-note"
+                disabled={!activeProject}
+                onClick={() => void handleProjectDockQuickAction('note')}
+              >
+                <StickyNote size={18} />
+                <span>+ {t.addProjectNoteBtn}</span>
+              </button>
+            </nav>
+          )}
+
+          {/* Quick Audio / Note Overlay when triggered from Project Hub */}
+          <QuickCaptureOverlay
+            session={quickSession}
+            projectCategory={activeProject?.category || ''}
+            lang={lang}
+            onComplete={(msg) => {
+              setQuickSession(null);
+              showToast(msg);
+            }}
+            onCancel={async (deleteAnnId) => {
+              setQuickSession(null);
+              if (deleteAnnId) {
+                await handleDeleteAnnotation(deleteAnnId);
+              }
+            }}
+          />
         </main>
       )}
 
@@ -1228,7 +1886,169 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Field Inspection Pin Bottom Sheet (Text + Smart Autocomplete + Photo + Video + Audio) */}
+      {/* Mobile Overflow Actions & Settings Bottom Sheet (keeps field screen clutter-free) */}
+      <ModalDialog
+        open={isMobileMenuOpen}
+        onClose={() => setIsMobileMenuOpen(false)}
+        variant="sheet"
+        titleId="mobile-more-menu-title"
+        title={t.moreActionsBtn}
+        closeLabel={t.close}
+      >
+        <div className="mobile-more-sheet">
+          <div className="mobile-menu-group">
+            <div className="mobile-menu-group-label">{t.mobileMenuPrepSection}</div>
+            <div className="mobile-menu-grid">
+              {canNativeShareFiles && (
+                <button
+                  type="button"
+                  className="mobile-menu-row-btn is-accent"
+                  disabled={!activeProject || isTransferringProject !== null}
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    void handleExportProjectFile(true);
+                  }}
+                >
+                  <Share2 size={17} />
+                  <span>{t.shareProjectBtn}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                className="mobile-menu-row-btn"
+                disabled={!activeProject || isTransferringProject !== null}
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  void handleExportProjectFile(false);
+                }}
+              >
+                <Download size={17} />
+                <span>{t.exportProjectBtn}</span>
+              </button>
+
+              <button
+                type="button"
+                className="mobile-menu-row-btn"
+                disabled={isTransferringProject !== null}
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  projectImportInputRef.current?.click();
+                }}
+              >
+                <FolderOpen size={17} />
+                <span>{t.openProjectBtn}</span>
+              </button>
+
+              <button
+                type="button"
+                className="mobile-menu-row-btn"
+                disabled={isUploadingPdf || !activeProject}
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  pdfUploadInputRef.current?.click();
+                }}
+              >
+                <FilePlus2 size={17} />
+                <span>{t.uploadPdf}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="mobile-menu-group">
+            <div className="mobile-menu-group-label">{t.mobileMenuProjectSection}</div>
+            {activeProject && (
+              <div className="field-group" style={{ marginBottom: 8 }}>
+                <label className="field-label" htmlFor="mob-proj-cat">
+                  {t.categoryLabel}
+                </label>
+                <input
+                  id="mob-proj-cat"
+                  type="text"
+                  className="field-input"
+                  value={activeProject.category || ''}
+                  onChange={(e) => handleProjectCategoryChange(e.target.value)}
+                  placeholder={t.categoryPlaceholder}
+                />
+              </div>
+            )}
+            <div className="mobile-menu-grid">
+              <button
+                type="button"
+                className="mobile-menu-row-btn"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setIsLocationsOpen(true);
+                }}
+              >
+                <MapPin size={17} />
+                <span>
+                  {t.locationsBtn}
+                  {(activeProject?.checkedLocations?.length || 0) > 0
+                    ? ` (${activeProject!.checkedLocations!.length})`
+                    : ''}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="mobile-menu-row-btn"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setIsNewProjectOpen(true);
+                }}
+              >
+                <FolderPlus size={17} />
+                <span>{t.newProject}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="mobile-menu-group">
+            <div className="mobile-menu-group-label">{t.mobileMenuAppSection}</div>
+            <div className="mobile-menu-grid">
+              <button
+                type="button"
+                className="mobile-menu-row-btn"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setIsCloudOpen(true);
+                }}
+              >
+                <Cloud size={17} />
+                <span>{t.cloudSync}</span>
+              </button>
+
+              <button
+                type="button"
+                className="mobile-menu-row-btn"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setIsQrOpen(true);
+                }}
+              >
+                <QrCode size={17} />
+                <span>{t.mobileQrBtn} (QR)</span>
+              </button>
+            </div>
+
+            <div className="mobile-lang-row" role="group" aria-label="Language">
+              {(['ru', 'he', 'en'] as Language[]).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  className={`mobile-lang-pill ${lang === code ? 'is-active' : ''}`}
+                  onClick={() => setLang(code)}
+                >
+                  {code === 'ru' ? 'Русский (RU)' : code === 'he' ? 'עברית (HE)' : 'English (EN)'}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </ModalDialog>
+
+      {/* Field Inspection Pin Bottom Sheet (used on Mobile, Fullscreen mode, and Project Notes) */}
       <AnnotationSheet
         annotation={selectedAnnotation}
         projectCategory={activeProject?.category || ''}
@@ -1254,7 +2074,7 @@ export const App: React.FC = () => {
         lang={lang}
       />
 
-      {/* Dual Cloud Sync Dialog (Microsoft OneDrive/SharePoint + Google Drive + Portable Bundle) */}
+      {/* Dual Cloud Sync Dialog */}
       <CloudSyncDialog
         open={isCloudOpen}
         onClose={() => setIsCloudOpen(false)}
@@ -1266,7 +2086,7 @@ export const App: React.FC = () => {
         lang={lang}
       />
 
-      {/* Hardcoded Mobile Page QR Modal */}
+      {/* Mobile QR Modal */}
       <ModalDialog
         open={isQrOpen}
         onClose={() => setIsQrOpen(false)}

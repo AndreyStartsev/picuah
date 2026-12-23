@@ -36,15 +36,17 @@ import {
 } from '../db/database';
 import { ModalDialog } from './ModalDialog';
 
-interface AnnotationSheetProps {
+export interface AnnotationEditorProps {
   annotation: Annotation | null;
   projectCategory: AnnotationCategory;
   allLocations: LocationItem[];
   checkedLocations: string[];
   onOpenLocationsConfig: () => void;
   mediaItems: MediaAttachment[];
-  open: boolean;
-  onClose: () => void;
+  active: boolean;
+  mode: 'sheet' | 'inline';
+  saveTriggerRef?: React.MutableRefObject<(() => Promise<void>) | null>;
+  onClose?: () => void;
   onSaveAnnotation: (
     id: string,
     patch: {
@@ -59,16 +61,32 @@ interface AnnotationSheetProps {
   lang: Language;
 }
 
+interface AnnotationSheetProps {
+  annotation: Annotation | null;
+  projectCategory: AnnotationCategory;
+  allLocations: LocationItem[];
+  checkedLocations: string[];
+  onOpenLocationsConfig: () => void;
+  mediaItems: MediaAttachment[];
+  open: boolean;
+  onClose: () => void;
+  onSaveAnnotation: AnnotationEditorProps['onSaveAnnotation'];
+  onDeleteAnnotation: (id: string) => Promise<void>;
+  lang: Language;
+}
+
 const STATUSES: AnnotationStatus[] = ['open', 'in_progress', 'resolved'];
 
-export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
+export const AnnotationEditor: React.FC<AnnotationEditorProps> = ({
   annotation,
   projectCategory,
   allLocations,
   checkedLocations,
   onOpenLocationsConfig,
   mediaItems,
-  open,
+  active,
+  mode,
+  saveTriggerRef,
   onClose,
   onSaveAnnotation,
   onDeleteAnnotation,
@@ -83,6 +101,17 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
   const [pinAsTemplate, setPinAsTemplate] = useState<boolean>(false);
   const [suggestions, setSuggestions] = useState<AutocompleteSuggestion[]>([]);
   const [showSuggestions, setShowSuggestions] = useState<boolean>(false);
+  const [inlineSavedFlash, setInlineSavedFlash] = useState<boolean>(false);
+
+  // Track unsaved inline edits when switching pins on desktop Split-View
+  const dirtyDraftRef = useRef<{
+    id: string;
+    text: string;
+    location: string;
+    status: AnnotationStatus;
+    category: AnnotationCategory;
+    dirty: boolean;
+  } | null>(null);
 
   // Audio recording state
   const [isRecordingAudio, setIsRecordingAudio] = useState<boolean>(false);
@@ -91,7 +120,7 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
   const audioChunksRef = useRef<Blob[]>([]);
   const audioTimerRef = useRef<number | null>(null);
 
-  // Live desktop/mobile camera capture fallback state (when user wants direct WebRTC camera/video in browser)
+  // Live WebRTC camera viewfinder fallback
   const [liveCameraMode, setLiveCameraMode] = useState<'photo' | 'video' | null>(null);
   const [isRecordingVideo, setIsRecordingVideo] = useState<boolean>(false);
   const [videoSeconds, setVideoSeconds] = useState<number>(0);
@@ -133,38 +162,82 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
     setLiveCameraMode(null);
   };
 
-  // Sync local form state when active annotation changes
+  // Flush dirty inline draft when switching pins in desktop Split-View
   useEffect(() => {
-    if (!annotation) return;
+    const prev = dirtyDraftRef.current;
+    if (mode === 'inline' && prev && prev.dirty && prev.id !== annotation?.id) {
+      void onSaveAnnotation(
+        prev.id,
+        {
+          text: prev.text.trim(),
+          location: prev.location.trim(),
+          status: prev.status,
+          category: prev.category
+        },
+        false
+      );
+    }
+
+    if (!annotation) {
+      dirtyDraftRef.current = null;
+      return;
+    }
+
     setText(annotation.text);
     setNoteLocation(annotation.location || '');
     setStatus(annotation.status);
     setPinAsTemplate(false);
     setShowSuggestions(false);
+    setInlineSavedFlash(false);
+    dirtyDraftRef.current = {
+      id: annotation.id,
+      text: annotation.text,
+      location: annotation.location || '',
+      status: annotation.status,
+      category: projectCategory,
+      dirty: false
+    };
   }, [annotation?.id]);
 
-  // Cleanup any active streams on unmount/close
+  // Keep dirtyDraftRef up to date during typing/changes
   useEffect(() => {
-    if (!open) {
+    if (!annotation || !dirtyDraftRef.current) return;
+    const isDirty =
+      text !== annotation.text ||
+      noteLocation !== (annotation.location || '') ||
+      status !== annotation.status;
+    dirtyDraftRef.current = {
+      id: annotation.id,
+      text,
+      location: noteLocation,
+      status,
+      category: projectCategory,
+      dirty: isDirty
+    };
+  }, [text, noteLocation, status, projectCategory, annotation]);
+
+  // Cleanup any active streams on unmount/deactivate
+  useEffect(() => {
+    if (!active) {
       stopAudioRecorder(true);
       closeLiveCamera();
     }
-  }, [open]);
+  }, [active]);
 
   // Query smart autocomplete only after the user has started typing
   useEffect(() => {
-    if (!text.trim()) {
+    if (!text.trim() || !active) {
       setSuggestions([]);
       return;
     }
-    let active = true;
+    let mounted = true;
     searchRemarkSuggestions(text, projectCategory, 5).then((res) => {
-      if (active) setSuggestions(res);
+      if (mounted) setSuggestions(res);
     });
     return () => {
-      active = false;
+      mounted = false;
     };
-  }, [text, projectCategory, open]);
+  }, [text, projectCategory, active]);
 
   // Create object URLs for attached blobs safely
   const mediaUrls = useMemo(() => {
@@ -224,7 +297,9 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
       documentId: annotation.documentId,
       projectId: annotation.projectId,
       type,
-      mimeType: blob.type || (type === 'photo' ? 'image/jpeg' : type === 'video' ? 'video/webm' : 'audio/webm'),
+      mimeType:
+        blob.type ||
+        (type === 'photo' ? 'image/jpeg' : type === 'video' ? 'video/webm' : 'audio/webm'),
       blob,
       fileName: `Pin${annotation.pinNumber}_${type}_${now}.${ext}`,
       durationSec,
@@ -261,7 +336,6 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
     e.target.value = '';
   };
 
-  // Voice memo recording: launches native Android Sound Recorder directly on Android, or MediaRecorder elsewhere
   const toggleAudioRecording = async () => {
     if (isAndroid && !isRecordingAudio) {
       audioInputRef.current?.click();
@@ -276,7 +350,8 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const preferredMime =
-        typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        typeof MediaRecorder !== 'undefined' &&
+        MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
           ? 'audio/webm;codecs=opus'
           : typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported('audio/mp4')
             ? 'audio/mp4'
@@ -316,10 +391,9 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
     }
   };
 
-  // Camera Photo / Video trigger: uses native mobile camera input on smartphones, or WebRTC live viewfinder on desktop (with file fallback)
-  const triggerCameraCapture = async (mode: 'photo' | 'video') => {
+  const triggerCameraCapture = async (captureMode: 'photo' | 'video') => {
     if (isMobileTouch) {
-      if (mode === 'photo') photoInputRef.current?.click();
+      if (captureMode === 'photo') photoInputRef.current?.click();
       else videoInputRef.current?.click();
       return;
     }
@@ -328,10 +402,10 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: 'environment' },
-          audio: mode === 'video'
+          audio: captureMode === 'video'
         });
         cameraStreamRef.current = stream;
-        setLiveCameraMode(mode);
+        setLiveCameraMode(captureMode);
         window.setTimeout(() => {
           if (videoPreviewRef.current) {
             videoPreviewRef.current.srcObject = stream;
@@ -344,7 +418,7 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
       }
     }
 
-    if (mode === 'photo') photoInputRef.current?.click();
+    if (captureMode === 'photo') photoInputRef.current?.click();
     else videoInputRef.current?.click();
   };
 
@@ -451,10 +525,54 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
       },
       pinAsTemplate
     );
+    if (dirtyDraftRef.current) {
+      dirtyDraftRef.current.dirty = false;
+    }
     if (text.trim()) {
       await recordRemarkIntoTemplates(text.trim(), projectCategory, pinAsTemplate);
     }
-    onClose();
+    if (mode === 'inline') {
+      setInlineSavedFlash(true);
+      window.setTimeout(() => setInlineSavedFlash(false), 1400);
+    } else {
+      onClose?.();
+    }
+  };
+
+  if (saveTriggerRef) {
+    saveTriggerRef.current = handleSave;
+  }
+
+  const handleStatusChange = (nextStatus: AnnotationStatus) => {
+    setStatus(nextStatus);
+    if (mode === 'inline') {
+      void onSaveAnnotation(
+        annotation.id,
+        {
+          text: text.trim(),
+          location: noteLocation.trim(),
+          status: nextStatus,
+          category: projectCategory
+        },
+        pinAsTemplate
+      );
+    }
+  };
+
+  const handleLocationChange = (nextLoc: string) => {
+    setNoteLocation(nextLoc);
+    if (mode === 'inline') {
+      void onSaveAnnotation(
+        annotation.id,
+        {
+          text: text.trim(),
+          location: nextLoc.trim(),
+          status,
+          category: projectCategory
+        },
+        pinAsTemplate
+      );
+    }
   };
 
   const handleDeleteMedia = async (mediaId: string) => {
@@ -467,63 +585,55 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
     return `${m}:${s}`;
   };
 
+  const fieldIdPrefix = mode === 'inline' ? 'inline-ann' : 'sheet-ann';
+
   return (
-    <ModalDialog
-      open={open}
-      onClose={onClose}
-      variant="sheet"
-      titleId="annotation-sheet-title"
-      closeLabel={t.close}
-      title={
-        <div className="sheet-pin-header">
-          <span className={`pin-pill status-${status}`}>#{annotation.pinNumber}</span>
-          <span>
-            {annotation.documentId
-              ? `${t.pinLabel} — ${t.pageOf} ${annotation.pageNumber}`
-              : t.projectNoteTitle}
-          </span>
+    <div className={`annotation-editor-container is-${mode}`}>
+      {mode === 'inline' && (
+        <div className="inspector-inline-header">
+          <div className="inspector-inline-heading">
+            <div className="sheet-pin-header">
+              <span className={`pin-pill status-${status}`}>#{annotation.pinNumber}</span>
+              <strong>
+                {annotation.documentId
+                  ? `${t.pinLabel} — ${t.pageOf} ${annotation.pageNumber}`
+                  : t.projectNoteTitle}
+              </strong>
+            </div>
+            <div className="timestamp-row">
+              <Clock size={12} />
+              <span className="mono-text">
+                {new Date(annotation.createdAt).toLocaleString(locale)}
+              </span>
+            </div>
+          </div>
+          <div className="dialog-header-actions">
+            <button
+              type="button"
+              className="icon-danger-btn"
+              aria-label={t.delete}
+              title={t.delete}
+              onClick={async () => {
+                if (window.confirm(t.deleteConfirmPin)) {
+                  await onDeleteAnnotation(annotation.id);
+                }
+              }}
+            >
+              <Trash2 size={15} />
+            </button>
+            <button
+              type="button"
+              className={`btn-header-save ${inlineSavedFlash ? 'is-saved-flash' : ''}`}
+              onClick={handleSave}
+              title={t.ctrlEnterSaveHint}
+            >
+              <Check size={15} />
+              <span>{t.save}</span>
+            </button>
+          </div>
         </div>
-      }
-      subtitle={
-        <div className="timestamp-row">
-          <Clock size={13} />
-          <span className="mono-text">
-            {t.createdLabel}: {new Date(annotation.createdAt).toLocaleString(locale)}
-          </span>
-          {annotation.updatedAt > annotation.createdAt + 2000 && (
-            <span className="mono-text muted-sep">
-              ({t.updatedLabel}: {new Date(annotation.updatedAt).toLocaleTimeString(locale)})
-            </span>
-          )}
-        </div>
-      }
-      headerActions={
-        <>
-          <button
-            type="button"
-            className="icon-danger-btn"
-            aria-label={t.delete}
-            title={t.delete}
-            onClick={async () => {
-              if (window.confirm(t.deleteConfirmPin)) {
-                await onDeleteAnnotation(annotation.id);
-                onClose();
-              }
-            }}
-          >
-            <Trash2 size={16} />
-          </button>
-          <button
-            type="button"
-            className="btn-header-save"
-            onClick={handleSave}
-          >
-            <Check size={15} />
-            <span>{t.save}</span>
-          </button>
-        </>
-      }
-    >
+      )}
+
       <div className="annotation-form-grid">
         {/* Status Row */}
         <div className="field-group">
@@ -534,7 +644,7 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
                 key={st}
                 type="button"
                 className={`seg-btn status-opt-${st} ${status === st ? 'is-active' : ''}`}
-                onClick={() => setStatus(st)}
+                onClick={() => handleStatusChange(st)}
               >
                 {t.statuses[st]}
               </button>
@@ -542,10 +652,10 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
           </div>
         </div>
 
-        {/* Remark Textarea with Smart Autocomplete from Existing & Standard Remarks */}
+        {/* Remark Textarea with Smart Autocomplete */}
         <div className="field-group autocomplete-container">
           <div className="field-label-row">
-            <label className="field-label" htmlFor="ann-remark-text">
+            <label className="field-label" htmlFor={`${fieldIdPrefix}-remark-text`}>
               {t.remarkTextLabel}
             </label>
             <button
@@ -559,9 +669,9 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
           </div>
 
           <textarea
-            id="ann-remark-text"
+            id={`${fieldIdPrefix}-remark-text`}
             className="remark-textarea"
-            rows={4}
+            rows={mode === 'inline' ? 5 : 4}
             value={text}
             placeholder={t.remarkPlaceholder}
             onFocus={() => {
@@ -573,7 +683,11 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
               setShowSuggestions(nextVal.trim().length > 0);
             }}
             onKeyDown={(e) => {
-              // Prevent Esc inside open autocomplete from inadvertently closing the modal <dialog>
+              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault();
+                void handleSave();
+                return;
+              }
               if (e.key === 'Escape' && showSuggestions && suggestions.length > 0) {
                 e.stopPropagation();
                 e.preventDefault();
@@ -615,7 +729,6 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
         <div className="field-group">
           <div className="field-label">{t.mediaSection}</div>
 
-          {/* Hidden native mobile camera/gallery inputs */}
           <input
             ref={photoInputRef}
             type="file"
@@ -655,7 +768,7 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
               className="media-action-btn"
               onClick={() => triggerCameraCapture('photo')}
             >
-              <Camera size={18} />
+              <Camera size={17} />
               <span>{t.takePhoto}</span>
             </button>
 
@@ -664,7 +777,7 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
               className="media-action-btn"
               onClick={() => triggerCameraCapture('video')}
             >
-              <Video size={18} />
+              <Video size={17} />
               <span>{t.recordVideo}</span>
             </button>
 
@@ -673,7 +786,7 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
               className={`media-action-btn ${isRecordingAudio ? 'is-recording' : ''}`}
               onClick={toggleAudioRecording}
             >
-              {isRecordingAudio ? <Square size={17} /> : <Mic size={18} />}
+              {isRecordingAudio ? <Square size={16} /> : <Mic size={17} />}
               <span>
                 {isRecordingAudio
                   ? `${t.stopRecording} (${formatTimer(audioSeconds)})`
@@ -686,12 +799,11 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
               className="media-action-btn secondary"
               onClick={() => galleryInputRef.current?.click()}
             >
-              <ImagePlus size={18} />
+              <ImagePlus size={17} />
               <span>{t.uploadMedia}</span>
             </button>
           </div>
 
-          {/* Live WebRTC Viewfinder when capturing photo/video directly in desktop/tablet browser */}
           {liveCameraMode && (
             <div className="live-camera-box">
               <video ref={videoPreviewRef} muted playsInline className="live-video-preview" />
@@ -722,7 +834,7 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
             </div>
           )}
 
-          {/* Attached Photos, Videos & Voice Notes List */}
+          {/* Attached Photos, Videos & Voice Notes */}
           {mediaItems.length > 0 && (
             <div className="media-attachments-grid">
               {mediaItems.map((item) => {
@@ -738,7 +850,13 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
                   <div key={item.id} className={`media-card type-${item.type}`}>
                     {item.type === 'photo' && (
                       <a href={url} target="_blank" rel="noreferrer" className="media-thumb-link">
-                        <img src={url} alt={item.fileName} className="media-photo-thumb" />
+                        <img
+                          src={url}
+                          alt={item.fileName}
+                          width={160}
+                          height={112}
+                          className="media-photo-thumb"
+                        />
                       </a>
                     )}
                     {item.type === 'video' && (
@@ -774,10 +892,10 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
           )}
         </div>
 
-        {/* Location Dropdown — placed right under Photo / Video / Audio / Gallery controls */}
+        {/* Location Dropdown right under Media controls */}
         <div className="field-group">
           <div className="field-label-row">
-            <label className="field-label" htmlFor="ann-note-location">
+            <label className="field-label" htmlFor={`${fieldIdPrefix}-note-location`}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                 <MapPin size={13} />
                 <span>{t.noteLocationLabel}</span>
@@ -793,10 +911,10 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
             </button>
           </div>
           <select
-            id="ann-note-location"
+            id={`${fieldIdPrefix}-note-location`}
             className="field-select"
             value={noteLocation}
-            onChange={(e) => setNoteLocation(e.target.value)}
+            onChange={(e) => handleLocationChange(e.target.value)}
           >
             <option value="">{t.noteLocationNone}</option>
             {ungroupedLocations.map((opt) => (
@@ -816,6 +934,103 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
           </select>
         </div>
       </div>
+    </div>
+  );
+};
+
+export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
+  annotation,
+  projectCategory,
+  allLocations,
+  checkedLocations,
+  onOpenLocationsConfig,
+  mediaItems,
+  open,
+  onClose,
+  onSaveAnnotation,
+  onDeleteAnnotation,
+  lang
+}) => {
+  const t = translations[lang];
+  const locale = lang === 'he' ? 'he-IL' : lang === 'ru' ? 'ru-RU' : 'en-GB';
+  const sheetSaveTriggerRef = useRef<(() => Promise<void>) | null>(null);
+
+  if (!annotation) return null;
+
+  return (
+    <ModalDialog
+      open={open}
+      onClose={onClose}
+      variant="sheet"
+      titleId="annotation-sheet-title"
+      closeLabel={t.close}
+      title={
+        <div className="sheet-pin-header">
+          <span className={`pin-pill status-${annotation.status}`}>#{annotation.pinNumber}</span>
+          <span>
+            {annotation.documentId
+              ? `${t.pinLabel} — ${t.pageOf} ${annotation.pageNumber}`
+              : t.projectNoteTitle}
+          </span>
+        </div>
+      }
+      subtitle={
+        <div className="timestamp-row">
+          <Clock size={13} />
+          <span className="mono-text">
+            {t.createdLabel}: {new Date(annotation.createdAt).toLocaleString(locale)}
+          </span>
+          {annotation.updatedAt > annotation.createdAt + 2000 && (
+            <span className="mono-text muted-sep">
+              ({t.updatedLabel}: {new Date(annotation.updatedAt).toLocaleTimeString(locale)})
+            </span>
+          )}
+        </div>
+      }
+      headerActions={
+        <>
+          <button
+            type="button"
+            className="icon-danger-btn"
+            aria-label={t.delete}
+            title={t.delete}
+            onClick={async () => {
+              if (window.confirm(t.deleteConfirmPin)) {
+                await onDeleteAnnotation(annotation.id);
+                onClose();
+              }
+            }}
+          >
+            <Trash2 size={16} />
+          </button>
+          <button
+            type="button"
+            className="btn-header-save"
+            onClick={() => {
+              void sheetSaveTriggerRef.current?.();
+            }}
+          >
+            <Check size={15} />
+            <span>{t.save}</span>
+          </button>
+        </>
+      }
+    >
+      <AnnotationEditor
+        annotation={annotation}
+        projectCategory={projectCategory}
+        allLocations={allLocations}
+        checkedLocations={checkedLocations}
+        onOpenLocationsConfig={onOpenLocationsConfig}
+        mediaItems={mediaItems}
+        active={open}
+        mode="sheet"
+        saveTriggerRef={sheetSaveTriggerRef}
+        onClose={onClose}
+        onSaveAnnotation={onSaveAnnotation}
+        onDeleteAnnotation={onDeleteAnnotation}
+        lang={lang}
+      />
     </ModalDialog>
   );
 };

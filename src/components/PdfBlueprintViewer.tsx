@@ -10,6 +10,7 @@ import {
   Maximize2,
   Mic,
   Minus,
+  PanelRight,
   Plus,
   Search,
   Shrink,
@@ -46,6 +47,9 @@ interface PdfBlueprintViewerProps {
   isExportingReport: boolean;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
+  isDesktop?: boolean;
+  isInspectorOpen?: boolean;
+  onToggleInspector?: () => void;
   lang: Language;
 }
 
@@ -63,6 +67,9 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
   isExportingReport,
   isFullscreen,
   onToggleFullscreen,
+  isDesktop = false,
+  isInspectorOpen = true,
+  onToggleInspector,
   lang
 }) => {
   const t = translations[lang];
@@ -88,9 +95,9 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
   } | null>(null);
   const [sheetQuery, setSheetQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<AnnotationStatus | 'all'>('all');
+  const [isMobileFilterOpen, setIsMobileFilterOpen] = useState<boolean>(false);
   const [isLoadingPdf, setIsLoadingPdf] = useState<boolean>(true);
 
-  // Gesture state refs for smooth 60fps pan, pinch-zoom & long-press
   const gestureRef = useRef<{
     isDragging: boolean;
     moved: boolean;
@@ -172,7 +179,6 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
         const page = await pdf.getPage(safePage);
         if (cancelled) return;
 
-        // Render at high base resolution so zooming in remains razor-sharp on tablets/phones
         const baseViewport = page.getViewport({ scale: 1.5 });
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const hiViewport = page.getViewport({ scale: 1.5 * dpr });
@@ -201,7 +207,12 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
         renderTaskRef.current = task;
         await task.promise;
       } catch (err: unknown) {
-        if (err && typeof err === 'object' && 'name' in err && err.name === 'RenderingCancelledException') {
+        if (
+          err &&
+          typeof err === 'object' &&
+          'name' in err &&
+          err.name === 'RenderingCancelledException'
+        ) {
           return;
         }
         console.error('Page render error:', err);
@@ -213,14 +224,14 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
     };
   }, [currentPage, isLoadingPdf, fitPageToViewport]);
 
-  // Center on highlighted pin when jumping from global search
+  // Center on highlighted pin when jumping from global search or clicking in Desktop Split-View list
   useEffect(() => {
     if (!highlightedAnnotationId) return;
     const target = annotations.find((a) => a.id === highlightedAnnotationId);
     const vp = viewportRef.current;
     if (!target || !vp || target.pageNumber !== currentPage) return;
 
-    const targetScale = Math.max(scale, 1.05);
+    const targetScale = Math.max(scale, 0.95);
     const pinPxX = (target.xPercent / 100) * pageSize.width * targetScale;
     const pinPxY = (target.yPercent / 100) * pageSize.height * targetScale;
     setScale(targetScale);
@@ -237,7 +248,10 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
     }
   };
 
-  const clientPointToPagePercent = (clientX: number, clientY: number): { x: number; y: number } | null => {
+  const clientPointToPagePercent = (
+    clientX: number,
+    clientY: number
+  ): { x: number; y: number } | null => {
     const stage = stageRef.current;
     if (!stage) return null;
     const rect = stage.getBoundingClientRect();
@@ -276,7 +290,7 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [pendingQuickMenu]);
 
-  // Mouse pan & click handlers
+  // Mouse pan, long-press & double-click handlers
   const handleMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest('[data-pin-marker], [data-quick-menu]')) return;
@@ -321,7 +335,13 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
     gestureRef.current.isDragging = false;
   };
 
-  // Touch handlers (1-finger pan + tap/long-press to place pin + 2-finger pinch zoom)
+  const handleDoubleClick = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest('[data-pin-marker], [data-quick-menu]')) return;
+    clearLongPress();
+    dropPinAtClientPoint(e.clientX, e.clientY);
+  };
+
+  // Touch handlers (1-finger pan + long-press to place pin + 2-finger pinch zoom)
   const handleTouchStart = (e: React.TouchEvent) => {
     if ((e.target as HTMLElement).closest('[data-pin-marker], [data-quick-menu]')) return;
     if (pendingQuickMenu) setPendingQuickMenu(null);
@@ -434,14 +454,17 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
     setScale(nextScale);
   };
 
+  const hasActiveFilter = statusFilter !== 'all' || sheetQuery.trim().length > 0;
+
   const visiblePins = annotations.filter((ann) => {
     if (ann.pageNumber !== currentPage) return false;
     if (statusFilter !== 'all' && ann.status !== statusFilter) return false;
     if (sheetQuery.trim()) {
       const q = sheetQuery.trim().toLowerCase();
       const matchText = ann.text.toLowerCase().includes(q);
+      const matchLoc = (ann.location || '').toLowerCase().includes(q);
       const matchNum = `#${ann.pinNumber}` === q || String(ann.pinNumber) === q;
-      if (!matchText && !matchNum) return false;
+      if (!matchText && !matchLoc && !matchNum) return false;
     }
     return true;
   });
@@ -451,32 +474,46 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
       {/* Top Drawing Filter & Sheet Controls Strip (hidden in immersive fullscreen mode) */}
       {!isFullscreen && (
         <div className="blueprint-toolbar">
-          <div className="blueprint-filter-group">
-            <div className="sheet-search-box">
-              <Search size={15} />
-              <input
-                type="search"
-                value={sheetQuery}
-                onChange={(e) => setSheetQuery(e.target.value)}
-                placeholder={t.searchInDrawing}
-                aria-label={t.searchInDrawing}
-              />
-            </div>
+          {(isDesktop || isMobileFilterOpen || hasActiveFilter) && (
+            <div className="blueprint-filter-group">
+              <div className="sheet-search-box">
+                <Search size={15} />
+                <input
+                  type="search"
+                  value={sheetQuery}
+                  onChange={(e) => setSheetQuery(e.target.value)}
+                  placeholder={t.searchInDrawing}
+                  aria-label={t.searchInDrawing}
+                />
+              </div>
 
-            <select
-              className="status-select-compact"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as AnnotationStatus | 'all')}
-              aria-label={t.statusLabel}
-            >
-              <option value="all">{t.filterAll}</option>
-              <option value="open">{t.statuses.open}</option>
-              <option value="in_progress">{t.statuses.in_progress}</option>
-              <option value="resolved">{t.statuses.resolved}</option>
-            </select>
-          </div>
+              <select
+                className="status-select-compact"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as AnnotationStatus | 'all')}
+                aria-label={t.statusLabel}
+              >
+                <option value="all">{t.filterAll}</option>
+                <option value="open">{t.statuses.open}</option>
+                <option value="in_progress">{t.statuses.in_progress}</option>
+                <option value="resolved">{t.statuses.resolved}</option>
+              </select>
+            </div>
+          )}
 
           <div className="blueprint-sheet-controls">
+            {!isDesktop && (
+              <button
+                type="button"
+                className={`btn-secondary-compact ${isMobileFilterOpen || hasActiveFilter ? 'is-active-tool' : ''}`}
+                onClick={() => setIsMobileFilterOpen((v) => !v)}
+                aria-label={t.searchInDrawing}
+                aria-expanded={isMobileFilterOpen || hasActiveFilter}
+              >
+                <Search size={15} />
+              </button>
+            )}
+
             {numPages > 1 && (
               <div className="sheet-pager" dir="ltr">
                 <button
@@ -540,9 +577,13 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
                 className="btn-secondary-compact"
                 onClick={onExportReport}
                 disabled={isExportingReport}
+                title={t.exportReport}
+                aria-label={t.exportReport}
               >
                 <FileDown size={15} />
-                <span>{isExportingReport ? t.generatingReport : t.exportReport}</span>
+                <span className="hide-xs">
+                  {isExportingReport ? t.generatingReport : t.exportReport}
+                </span>
               </button>
 
               <button
@@ -555,6 +596,21 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
                 <Expand size={15} />
                 <span className="hide-xs">{t.enterFullscreen}</span>
               </button>
+
+              {isDesktop && onToggleInspector && (
+                <button
+                  type="button"
+                  className={`btn-secondary-compact ${isInspectorOpen ? 'is-active-tool' : ''}`}
+                  onClick={onToggleInspector}
+                  aria-expanded={isInspectorOpen}
+                  title={t.inspectorPanelTitle}
+                >
+                  <PanelRight size={15} />
+                  <span>
+                    {t.toggleInspectorBtn} ({annotations.length})
+                  </span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -582,6 +638,7 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
+        onDoubleClick={handleDoubleClick}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
@@ -598,7 +655,7 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
         >
           <canvas ref={canvasRef} className="pdf-canvas" />
 
-          {/* Numbered Surveyor Pins Overlay (counter-scaled so markers remain crisp & tappable at any zoom) */}
+          {/* Numbered Surveyor Pins Overlay */}
           {visiblePins.map((pin) => {
             const isSelected = pin.id === selectedAnnotationId;
             const isHighlighted = pin.id === highlightedAnnotationId;
@@ -629,7 +686,7 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
               </button>
             );
           })}
-          {/* Temporary crosshair marker while quick action menu is open */}
+
           {pendingQuickMenu && pendingQuickMenu.pageNumber === currentPage && (
             <span
               className="pending-pin-target"

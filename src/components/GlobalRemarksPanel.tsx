@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Camera,
   FileDown,
@@ -28,7 +28,8 @@ interface GlobalRemarksPanelProps {
   onSearchQueryChange: (q: string) => void;
   onLocateAnnotation: (annotation: Annotation) => void;
   onOpenAnnotation: (annotation: Annotation) => void;
-  onExportProjectReport: () => void;
+  onQuickStatusChange?: (annotationId: string, nextStatus: AnnotationStatus) => void;
+  onExportProjectReport: (filteredAnnotations: Annotation[], filterSummary?: string) => void;
   isExportingReport: boolean;
   lang: Language;
 }
@@ -41,6 +42,7 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
   onSearchQueryChange,
   onLocateAnnotation,
   onOpenAnnotation,
+  onQuickStatusChange,
   onExportProjectReport,
   isExportingReport,
   lang
@@ -49,6 +51,8 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
   const locale = lang === 'he' ? 'he-IL' : lang === 'ru' ? 'ru-RU' : 'en-GB';
 
   const [statusFilter, setStatusFilter] = useState<AnnotationStatus | 'all'>('all');
+  const [sourceFilter, setSourceFilter] = useState<string>('all');
+  const [locationFilter, setLocationFilter] = useState<string>('all');
   const [categoryFilter, setCategoryFilter] = useState<AnnotationCategory | 'all'>('all');
   const [onlyWithMedia, setOnlyWithMedia] = useState<boolean>(false);
 
@@ -68,6 +72,47 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
     return m;
   }, [mediaList]);
 
+  // Create safe object URLs for inline photo thumbnails and field voice playback
+  const inlineMediaUrls = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const item of mediaList) {
+      if (item.type === 'photo' || item.type === 'audio') {
+        m.set(item.id, URL.createObjectURL(item.blob));
+      }
+    }
+    return m;
+  }, [mediaList]);
+
+  useEffect(() => {
+    return () => {
+      for (const url of inlineMediaUrls.values()) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [inlineMediaUrls]);
+
+  const statusCounts = useMemo(() => {
+    let open = 0;
+    let inProgress = 0;
+    let resolved = 0;
+    for (const ann of annotations) {
+      if (ann.status === 'open') open++;
+      else if (ann.status === 'in_progress') inProgress++;
+      else if (ann.status === 'resolved') resolved++;
+    }
+    return { total: annotations.length, open, inProgress, resolved };
+  }, [annotations]);
+
+  const availableLocations = useMemo(() => {
+    const set = new Set<string>();
+    for (const ann of annotations) {
+      if (ann.location && ann.location.trim()) {
+        set.add(ann.location.trim());
+      }
+    }
+    return Array.from(set).sort();
+  }, [annotations]);
+
   const availableCategories = useMemo(() => {
     const set = new Set<string>();
     for (const ann of annotations) {
@@ -83,6 +128,17 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
     return [...annotations]
       .filter((ann) => {
         if (statusFilter !== 'all' && ann.status !== statusFilter) return false;
+        if (sourceFilter === '__project_notes__' && ann.documentId) return false;
+        if (
+          sourceFilter !== 'all' &&
+          sourceFilter !== '__project_notes__' &&
+          ann.documentId !== sourceFilter
+        ) {
+          return false;
+        }
+        if (locationFilter !== 'all' && (ann.location || '').trim() !== locationFilter) {
+          return false;
+        }
         if (categoryFilter !== 'all' && ann.category !== categoryFilter) return false;
         const mList = mediaByAnn.get(ann.id) || [];
         if (onlyWithMedia && mList.length === 0) return false;
@@ -105,39 +161,159 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
         return true;
       })
       .sort((a, b) => b.updatedAt - a.updatedAt);
-  }, [annotations, statusFilter, categoryFilter, onlyWithMedia, searchQuery, docById, mediaByAnn, t]);
+  }, [
+    annotations,
+    statusFilter,
+    sourceFilter,
+    locationFilter,
+    categoryFilter,
+    onlyWithMedia,
+    searchQuery,
+    docById,
+    mediaByAnn,
+    t
+  ]);
+
+  const isFiltered =
+    statusFilter !== 'all' ||
+    sourceFilter !== 'all' ||
+    locationFilter !== 'all' ||
+    categoryFilter !== 'all' ||
+    onlyWithMedia ||
+    searchQuery.trim().length > 0;
+
+  const buildFilterSummary = (): string | undefined => {
+    if (!isFiltered) return undefined;
+    const parts: string[] = [];
+    if (statusFilter !== 'all') parts.push(t.statuses[statusFilter]);
+    if (sourceFilter === '__project_notes__') {
+      parts.push(t.filterProjectNotesOnly);
+    } else if (sourceFilter !== 'all') {
+      const d = docById.get(sourceFilter);
+      if (d) parts.push(`${d.sheetCode} — ${d.name}`);
+    }
+    if (locationFilter !== 'all') parts.push(locationFilter);
+    if (categoryFilter !== 'all') parts.push(categoryFilter);
+    if (onlyWithMedia) parts.push(t.withMediaOnly);
+    if (searchQuery.trim()) parts.push(`"${searchQuery.trim()}"`);
+    return parts.join(' · ');
+  };
 
   return (
     <section className="remarks-register-section">
+      {/* Interactive Status Summary Strip */}
+      {annotations.length > 0 && (
+        <div className="remarks-kpi-strip" role="group" aria-label={t.statusLabel}>
+          <button
+            type="button"
+            className={`kpi-filter-btn ${statusFilter === 'all' ? 'is-active' : ''}`}
+            onClick={() => setStatusFilter('all')}
+          >
+            <span>{t.summaryTotal}</span>
+            <strong className="mono-text">{statusCounts.total}</strong>
+          </button>
+          <button
+            type="button"
+            className={`kpi-filter-btn is-open ${statusFilter === 'open' ? 'is-active' : ''}`}
+            onClick={() => setStatusFilter(statusFilter === 'open' ? 'all' : 'open')}
+          >
+            <span className="kpi-dot is-open" aria-hidden="true" />
+            <span>{t.statuses.open}</span>
+            <strong className="mono-text">{statusCounts.open}</strong>
+          </button>
+          <button
+            type="button"
+            className={`kpi-filter-btn is-prog ${statusFilter === 'in_progress' ? 'is-active' : ''}`}
+            onClick={() =>
+              setStatusFilter(statusFilter === 'in_progress' ? 'all' : 'in_progress')
+            }
+          >
+            <span className="kpi-dot is-prog" aria-hidden="true" />
+            <span>{t.statuses.in_progress}</span>
+            <strong className="mono-text">{statusCounts.inProgress}</strong>
+          </button>
+          <button
+            type="button"
+            className={`kpi-filter-btn is-res ${statusFilter === 'resolved' ? 'is-active' : ''}`}
+            onClick={() => setStatusFilter(statusFilter === 'resolved' ? 'all' : 'resolved')}
+          >
+            <span className="kpi-dot is-res" aria-hidden="true" />
+            <span>{t.statuses.resolved}</span>
+            <strong className="mono-text">{statusCounts.resolved}</strong>
+          </button>
+        </div>
+      )}
+
       <div className="remarks-filter-bar">
-        <div className="global-search-input-wrap">
-          <Search size={17} />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => onSearchQueryChange(e.target.value)}
-            placeholder={t.searchPlaceholder}
-            aria-label={t.searchPlaceholder}
-          />
+        <div className="remarks-top-search-row">
+          <div className="global-search-input-wrap">
+            <Search size={17} />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => onSearchQueryChange(e.target.value)}
+              placeholder={t.searchPlaceholder}
+              aria-label={t.searchPlaceholder}
+            />
+          </div>
+
+          {filtered.length > 0 && (
+            <button
+              type="button"
+              className="btn-primary btn-export-slice"
+              disabled={isExportingReport}
+              onClick={() => onExportProjectReport(filtered, buildFilterSummary())}
+            >
+              <FileDown size={16} />
+              <span>
+                {isExportingReport
+                  ? t.generatingReport
+                  : isFiltered
+                    ? `${t.exportFilteredReport} (${filtered.length})`
+                    : `${t.exportReport} (${filtered.length})`}
+              </span>
+            </button>
+          )}
         </div>
 
         <div className="filter-chips-row">
           <select
             className="field-select compact"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as AnnotationStatus | 'all')}
+            value={sourceFilter}
+            onChange={(e) => setSourceFilter(e.target.value)}
+            aria-label={t.drawingsRegister}
           >
-            <option value="all">{t.filterAll}</option>
-            <option value="open">{t.statuses.open}</option>
-            <option value="in_progress">{t.statuses.in_progress}</option>
-            <option value="resolved">{t.statuses.resolved}</option>
+            <option value="all">{t.filterAllSources}</option>
+            <option value="__project_notes__">{t.filterProjectNotesOnly}</option>
+            {documents.map((doc) => (
+              <option key={doc.id} value={doc.id}>
+                {doc.sheetCode} — {doc.name}
+              </option>
+            ))}
           </select>
 
-          {availableCategories.length > 0 && (
+          {availableLocations.length > 0 && (
+            <select
+              className="field-select compact"
+              value={locationFilter}
+              onChange={(e) => setLocationFilter(e.target.value)}
+              aria-label={t.noteLocationLabel}
+            >
+              <option value="all">{t.filterAllLocations}</option>
+              {availableLocations.map((loc) => (
+                <option key={loc} value={loc}>
+                  {loc}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {availableCategories.length > 1 && (
             <select
               className="field-select compact"
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value as AnnotationCategory | 'all')}
+              aria-label={t.categoryLabel}
             >
               <option value="all">{t.categoryLabel}: —</option>
               {availableCategories.map((cat) => (
@@ -156,19 +332,6 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
             />
             <span>{t.withMediaOnly}</span>
           </label>
-
-          {annotations.length > 0 && (
-            <button
-              type="button"
-              className="btn-secondary-compact"
-              style={{ marginInlineStart: 'auto' }}
-              disabled={isExportingReport}
-              onClick={onExportProjectReport}
-            >
-              <FileDown size={15} />
-              <span>{isExportingReport ? t.generatingReport : t.exportReport}</span>
-            </button>
-          )}
         </div>
       </div>
 
@@ -180,9 +343,9 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
             const isProjectNote = !ann.documentId;
             const doc = ann.documentId ? docById.get(ann.documentId) : undefined;
             const items = mediaByAnn.get(ann.id) || [];
-            const photos = items.filter((m) => m.type === 'photo').length;
+            const photoItems = items.filter((m) => m.type === 'photo');
+            const audioItems = items.filter((m) => m.type === 'audio');
             const videos = items.filter((m) => m.type === 'video').length;
-            const audios = items.filter((m) => m.type === 'audio').length;
 
             return (
               <article
@@ -219,39 +382,96 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
                   </div>
                   <p className="remark-row-text">{ann.text || '—'}</p>
 
-                  {(photos > 0 || videos > 0 || audios > 0) && (
-                    <div className="remark-media-badges">
-                      {photos > 0 && (
-                        <span className="media-mini-badge">
-                          <Camera size={12} /> {photos}
-                        </span>
+                  {/* Inline Thumbnails & Field Audio Player for Fast Office Review */}
+                  {(photoItems.length > 0 || audioItems.length > 0 || videos > 0) && (
+                    <div className="remark-inline-media-row">
+                      {photoItems.length > 0 && (
+                        <div className="remark-inline-thumbs">
+                          {photoItems.slice(0, 3).map((ph) => {
+                            const url = inlineMediaUrls.get(ph.id);
+                            if (!url) return null;
+                            return (
+                              <img
+                                key={ph.id}
+                                src={url}
+                                alt={ph.fileName}
+                                width={48}
+                                height={48}
+                                className="remark-mini-thumb"
+                              />
+                            );
+                          })}
+                          {photoItems.length > 3 && (
+                            <span className="media-mini-badge">+{photoItems.length - 3}</span>
+                          )}
+                        </div>
                       )}
-                      {videos > 0 && (
-                        <span className="media-mini-badge">
-                          <Video size={12} /> {videos}
-                        </span>
-                      )}
-                      {audios > 0 && (
-                        <span className="media-mini-badge">
-                          <Mic size={12} /> {audios}
-                        </span>
-                      )}
+
+                      {audioItems.map((aud) => {
+                        const url = inlineMediaUrls.get(aud.id);
+                        if (!url) return null;
+                        return (
+                          <div
+                            key={aud.id}
+                            className="remark-inline-audio-wrap"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <Mic size={13} />
+                            <audio src={url} controls className="remark-inline-audio" />
+                          </div>
+                        );
+                      })}
+
+                      <div className="remark-media-badges">
+                        {photoItems.length > 0 && (
+                          <span className="media-mini-badge">
+                            <Camera size={12} /> {photoItems.length}
+                          </span>
+                        )}
+                        {videos > 0 && (
+                          <span className="media-mini-badge">
+                            <Video size={12} /> {videos}
+                          </span>
+                        )}
+                        {audioItems.length > 0 && (
+                          <span className="media-mini-badge">
+                            <Mic size={12} /> {audioItems.length}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>
 
                 <div
                   className="remark-row-action"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (isProjectNote) {
-                      onOpenAnnotation(ann);
-                    } else {
-                      onLocateAnnotation(ann);
-                    }
-                  }}
+                  onClick={(e) => e.stopPropagation()}
                 >
-                  <button type="button" className="btn-locate-pin">
+                  {onQuickStatusChange && (
+                    <select
+                      className={`quick-status-select status-border-${ann.status} desktop-only`}
+                      value={ann.status}
+                      aria-label={t.statusLabel}
+                      onChange={(e) =>
+                        onQuickStatusChange(ann.id, e.target.value as AnnotationStatus)
+                      }
+                    >
+                      <option value="open">{t.statuses.open}</option>
+                      <option value="in_progress">{t.statuses.in_progress}</option>
+                      <option value="resolved">{t.statuses.resolved}</option>
+                    </select>
+                  )}
+                  <button
+                    type="button"
+                    className="btn-locate-pin"
+                    onClick={() => {
+                      if (isProjectNote) {
+                        onOpenAnnotation(ann);
+                      } else {
+                        onLocateAnnotation(ann);
+                      }
+                    }}
+                  >
                     {isProjectNote ? <FileText size={15} /> : <LocateFixed size={15} />}
                     <span>{isProjectNote ? t.openNoteCardBtn : t.jumpToPin}</span>
                   </button>

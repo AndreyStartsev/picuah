@@ -150,6 +150,36 @@ export async function exportAnnotatedSupervisionReport(params: {
     }
     .header h1 { margin: 0 0 4px 0; font-size: 18px; }
     .meta { font-size: 12px; color: #425466; }
+    .kpi-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .kpi-chip {
+      border: 1px solid #C5CFD8;
+      padding: 6px 12px;
+      font-size: 12px;
+      background: #FAFBFD;
+    }
+    .sheet-block {
+      margin-bottom: 20px;
+      page-break-inside: avoid;
+    }
+    .sheet-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-bottom: 5px;
+      padding: 4px 8px;
+      background: #14202E;
+      color: #FFFFFF;
+      display: inline-block;
+    }
+    .sheet-block img {
+      width: 100%;
+      border: 1px solid #D5DCE2;
+      display: block;
+    }
     .sheet-block {
       margin-bottom: 22px;
       page-break-inside: avoid;
@@ -361,8 +391,9 @@ export async function exportProjectNotesSummaryReport(params: {
   annotations: Annotation[];
   mediaByAnnotation: Map<string, MediaAttachment[]>;
   lang: Language;
+  filterSummary?: string;
 }): Promise<void> {
-  const { project, documents, annotations, mediaByAnnotation, lang } = params;
+  const { project, documents, annotations, mediaByAnnotation, lang, filterSummary } = params;
   const t = translations[lang];
   const isRtl = lang === 'he';
   const locale = lang === 'he' ? 'he-IL' : lang === 'ru' ? 'ru-RU' : 'en-GB';
@@ -370,6 +401,95 @@ export async function exportProjectNotesSummaryReport(params: {
 
   const docById = new Map<string, PdfDocument>();
   for (const d of documents) docById.set(d.id, d);
+
+  const openCount = annotations.filter((a) => a.status === 'open').length;
+  const inProgressCount = annotations.filter((a) => a.status === 'in_progress').length;
+  const resolvedCount = annotations.filter((a) => a.status === 'resolved').length;
+
+  // Render marked-up PDF sheets for all drawings that have pins in the exported slice
+  const renderedSheets: Array<{
+    sheetTitle: string;
+    pageNumber: number;
+    pageCount: number;
+    dataUrl: string;
+  }> = [];
+
+  const pinsByDoc = new Map<string, Annotation[]>();
+  for (const ann of annotations) {
+    if (!ann.documentId) continue;
+    const arr = pinsByDoc.get(ann.documentId) || [];
+    arr.push(ann);
+    pinsByDoc.set(ann.documentId, arr);
+  }
+
+  for (const [docId, docPins] of pinsByDoc.entries()) {
+    const pdfDoc = docById.get(docId);
+    if (!pdfDoc) continue;
+    try {
+      const arrayBuffer = await pdfDoc.fileBlob.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      const pagesWithPins = Array.from(new Set(docPins.map((a) => a.pageNumber))).sort(
+        (a, b) => a - b
+      );
+
+      for (const pageNo of pagesWithPins) {
+        if (pageNo < 1 || pageNo > pdf.numPages) continue;
+        const page = await pdf.getPage(pageNo);
+        const viewport = page.getViewport({ scale: 1.65 });
+        const canvas = window.document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) continue;
+
+        await page.render({ canvasContext: ctx, viewport }).promise;
+
+        const pagePins = docPins.filter((a) => a.pageNumber === pageNo);
+        for (const pin of pagePins) {
+          const px = (pin.xPercent / 100) * canvas.width;
+          const py = (pin.yPercent / 100) * canvas.height;
+          const radius = Math.max(16, Math.round(Math.min(canvas.width, canvas.height) * 0.018));
+          const fill =
+            pin.status === 'resolved'
+              ? '#157F3D'
+              : pin.status === 'in_progress'
+                ? '#0F52BA'
+                : '#E05A00';
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(px, py, radius + 4, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(20, 32, 46, 0.24)';
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(px, py, radius, 0, Math.PI * 2);
+          ctx.fillStyle = fill;
+          ctx.fill();
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.stroke();
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = `bold ${Math.round(radius * 0.95)}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(pin.pinNumber), px, py + 1);
+          ctx.restore();
+        }
+
+        renderedSheets.push({
+          sheetTitle: `${pdfDoc.sheetCode} — ${pdfDoc.name}`,
+          pageNumber: pageNo,
+          pageCount: pdfDoc.pageCount,
+          dataUrl: canvas.toDataURL('image/jpeg', 0.86)
+        });
+      }
+      await pdf.destroy();
+    } catch (err) {
+      console.warn('Could not render PDF sheet into summary report:', err);
+    }
+  }
 
   const photoUrlsByAnn = new Map<string, Array<{ url: string; time: string }>>();
   for (const ann of annotations) {
@@ -417,6 +537,36 @@ export async function exportProjectNotesSummaryReport(params: {
     }
     .header h1 { margin: 0 0 4px 0; font-size: 18px; }
     .meta { font-size: 12px; color: #425466; }
+    .kpi-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .kpi-chip {
+      border: 1px solid #C5CFD8;
+      padding: 6px 12px;
+      font-size: 12px;
+      background: #FAFBFD;
+    }
+    .sheet-block {
+      margin-bottom: 20px;
+      page-break-inside: avoid;
+    }
+    .sheet-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-bottom: 5px;
+      padding: 4px 8px;
+      background: #14202E;
+      color: #FFFFFF;
+      display: inline-block;
+    }
+    .sheet-block img {
+      width: 100%;
+      border: 1px solid #D5DCE2;
+      display: block;
+    }
     table {
       width: 100%;
       border-collapse: collapse;
@@ -502,6 +652,11 @@ export async function exportProjectNotesSummaryReport(params: {
     <div>
       <h1>${escapeHtml(project.name)} (${escapeHtml(project.code)})</h1>
       <div class="meta">${escapeHtml(project.location || '—')}${project.category ? ` | ${escapeHtml(project.category)}` : ''}</div>
+      ${
+        filterSummary
+          ? `<div class="meta" style="margin-top:4px;color:#0F52BA;font-weight:600;">${escapeHtml(t.reportFilterScopeLabel)}: ${escapeHtml(filterSummary)}</div>`
+          : ''
+      }
     </div>
     <div class="meta" style="text-align: end;">
       <div><strong>${escapeHtml(t.appTitle)}</strong> — ${escapeHtml(t.allRemarks)}</div>
@@ -509,6 +664,23 @@ export async function exportProjectNotesSummaryReport(params: {
       <div>${escapeHtml(t.pinsCount)}: <strong>${sorted.length}</strong></div>
     </div>
   </div>
+
+  <div class="kpi-strip">
+    <div class="kpi-chip"><strong>${escapeHtml(t.summaryTotal)}:</strong> ${sorted.length}</div>
+    <div class="kpi-chip" style="border-inline-start: 3px solid #E05A00;"><strong>${escapeHtml(t.statuses.open)}:</strong> ${openCount}</div>
+    <div class="kpi-chip" style="border-inline-start: 3px solid #0F52BA;"><strong>${escapeHtml(t.statuses.in_progress)}:</strong> ${inProgressCount}</div>
+    <div class="kpi-chip" style="border-inline-start: 3px solid #157F3D;"><strong>${escapeHtml(t.statuses.resolved)}:</strong> ${resolvedCount}</div>
+  </div>
+
+  ${renderedSheets
+    .map(
+      (rp) => `
+    <div class="sheet-block">
+      <div class="sheet-title">${escapeHtml(rp.sheetTitle)} (${escapeHtml(t.pageOf)} ${rp.pageNumber} / ${rp.pageCount})</div>
+      <img src="${rp.dataUrl}" alt="Page ${rp.pageNumber}" />
+    </div>`
+    )
+    .join('')}
 
   <table>
     <thead>

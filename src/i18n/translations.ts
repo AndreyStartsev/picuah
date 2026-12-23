@@ -126,6 +126,28 @@ export interface TranslationDictionary {
   selectFilteredLocations: string;
   clearFilteredLocations: string;
   locationsImportedToast: string;
+  activeWalkLocationLabel: string;
+  activeWalkLocationNone: string;
+  moreActionsBtn: string;
+  mobileMenuPrepSection: string;
+  mobileMenuProjectSection: string;
+  mobileMenuAppSection: string;
+  desktopPrepTitle: string;
+  dropFilesHint: string;
+  dropActiveOverlay: string;
+  inspectorPanelTitle: string;
+  toggleInspectorBtn: string;
+  sheetPinsListTitle: string;
+  noPinsOnSheetYet: string;
+  desktopPlacePinHint: string;
+  selectPinToInspectHint: string;
+  filterAllSources: string;
+  filterProjectNotesOnly: string;
+  filterAllLocations: string;
+  summaryTotal: string;
+  exportFilteredReport: string;
+  reportFilterScopeLabel: string;
+  ctrlEnterSaveHint: string;
   statuses: Record<AnnotationStatus, string>;
 }
 
@@ -256,6 +278,28 @@ export const translations: Record<Language, TranslationDictionary> = {
     selectFilteredLocations: 'Отметить найденные',
     clearFilteredLocations: 'Снять с найденных',
     locationsImportedToast: 'Загружено локаций',
+    activeWalkLocationLabel: 'Локация обхода',
+    activeWalkLocationNone: '— Без привязки к локации —',
+    moreActionsBtn: 'Меню и настройки',
+    mobileMenuPrepSection: 'Обмен проектом и файлы',
+    mobileMenuProjectSection: 'Настройки объекта',
+    mobileMenuAppSection: 'Облако, QR и язык',
+    desktopPrepTitle: 'Подготовка объекта и обмен со стройкой',
+    dropFilesHint: 'Перетащите сюда PDF-чертежи, файл локаций (.csv/.txt) или пакет проекта с телефона (.picuah.zip / .pdf)',
+    dropActiveOverlay: 'Отпустите файлы для загрузки в проект',
+    inspectorPanelTitle: 'Инспектор чертежа',
+    toggleInspectorBtn: 'Инспектор',
+    sheetPinsListTitle: 'Отметки чертежа',
+    noPinsOnSheetYet: 'На этом чертеже пока нет отметок.',
+    desktopPlacePinHint: 'Удерживайте кнопку мыши или дважды кликните на плане, чтобы поставить отметку.',
+    selectPinToInspectHint: 'Выберите отметку на плане или в списке выше, чтобы прослушать аудио, посмотреть фото и отредактировать текст для отчёта.',
+    filterAllSources: 'Все чертежи и заметки',
+    filterProjectNotesOnly: 'Только заметки объекта',
+    filterAllLocations: 'Все локации',
+    summaryTotal: 'Всего',
+    exportFilteredReport: 'Отчёт по выборке',
+    reportFilterScopeLabel: 'Выборка отчёта',
+    ctrlEnterSaveHint: 'Ctrl+Enter — сохранить',
     statuses: {
       open: 'Замечание открыто',
       in_progress: 'В устранении',
@@ -388,6 +432,28 @@ export const translations: Record<Language, TranslationDictionary> = {
     selectFilteredLocations: 'סמן מסוננים',
     clearFilteredLocations: 'נקה מסוננים',
     locationsImportedToast: 'נטענו מיקומים',
+    activeWalkLocationLabel: 'מיקום בסיור',
+    activeWalkLocationNone: '— ללא שיוך מיקום —',
+    moreActionsBtn: 'תפריט והגדרות',
+    mobileMenuPrepSection: 'שיתוף פרויקט וקבצים',
+    mobileMenuProjectSection: 'הגדרות פרויקט',
+    mobileMenuAppSection: 'ענן, QR ושפה',
+    desktopPrepTitle: 'הכנת פרויקט וסנכרון עם השטח',
+    dropFilesHint: 'גרור לכאן תוכניות PDF, קובץ מיקומים (.csv/.txt) או חבילת פרויקט מהנייד (.picuah.zip / .pdf)',
+    dropActiveOverlay: 'שחרר קבצים לטעינה לפרויקט',
+    inspectorPanelTitle: 'מבקר תוכנית',
+    toggleInspectorBtn: 'מבקר',
+    sheetPinsListTitle: 'סימונים בתוכנית',
+    noPinsOnSheetYet: 'אין עדיין סימונים בתוכנית זו.',
+    desktopPlacePinHint: 'לחיצה ארוכה או לחיצה כפולה על התוכנית להוספת סימון.',
+    selectPinToInspectHint: 'בחר סימון בתוכנית או ברשימה למעלה להאזנה להקלטות, צפייה בתמונות ועריכת נוסח הדו"ח.',
+    filterAllSources: 'כל התוכניות וההערות',
+    filterProjectNotesOnly: 'הערות פרויקט בלבד',
+    filterAllLocations: 'כל המיקומים',
+    summaryTotal: 'סה"כ',
+    exportFilteredReport: 'דו"ח לפי סינון',
+    reportFilterScopeLabel: 'חתך דו"ח',
+    ctrlEnterSaveHint: 'Ctrl+Enter לשמירה',
     statuses: {
       open: 'פתוח לטיפול',
       in_progress: 'בביצוע תיקון',
@@ -520,6 +586,28 @@ export const translations: Record<Language, TranslationDictionary> = {
     selectFilteredLocations: 'Check shown',
     clearFilteredLocations: 'Uncheck shown',
     locationsImportedToast: 'Locations imported',
+    activeWalkLocationLabel: 'Walk location',
+    activeWalkLocationNone: '— No location preset —',
+    moreActionsBtn: 'Menu & settings',
+    mobileMenuPrepSection: 'Project transfer & files',
+    mobileMenuProjectSection: 'Project setup',
+    mobileMenuAppSection: 'Cloud, QR & language',
+    desktopPrepTitle: 'Project preparation & site handoff',
+    dropFilesHint: 'Drag & drop PDF drawings, a locations file (.csv/.txt), or a mobile project bundle (.picuah.zip / .pdf)',
+    dropActiveOverlay: 'Drop files to import into project',
+    inspectorPanelTitle: 'Drawing inspector',
+    toggleInspectorBtn: 'Inspector',
+    sheetPinsListTitle: 'Drawing pins',
+    noPinsOnSheetYet: 'No pins placed on this drawing yet.',
+    desktopPlacePinHint: 'Long-press or double-click anywhere on the drawing to place an inspection pin.',
+    selectPinToInspectHint: 'Select a pin on the plan or in the list above to play field audio, inspect photos, and edit formal report text.',
+    filterAllSources: 'All drawings & notes',
+    filterProjectNotesOnly: 'Project notes only',
+    filterAllLocations: 'All locations',
+    summaryTotal: 'Total',
+    exportFilteredReport: 'Filtered PDF report',
+    reportFilterScopeLabel: 'Report scope',
+    ctrlEnterSaveHint: 'Ctrl+Enter to save',
     statuses: {
       open: 'Open issue',
       in_progress: 'In remediation',
