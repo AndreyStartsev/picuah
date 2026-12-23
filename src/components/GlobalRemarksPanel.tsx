@@ -220,7 +220,7 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
                         {doc ? doc.sheetCode : 'PDF'} ({t.pageOf} {ann.pageNumber})
                       </span>
                     )}
-                    {isProjectNote && ann.location && (
+                    {ann.location && (
                       <span className="location-badge-tag">
                         <MapPin size={12} />
                         <span>{ann.location}</span>

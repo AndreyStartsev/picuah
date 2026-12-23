@@ -403,8 +403,6 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
     }, 1000);
   };
 
-  const isProjectPageNote = !annotation.documentId;
-
   const locationOptions =
     noteLocation && !checkedLocations.includes(noteLocation)
       ? [noteLocation, ...checkedLocations]
@@ -415,7 +413,7 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
       annotation.id,
       {
         text: text.trim(),
-        ...(isProjectPageNote ? { location: noteLocation.trim() } : {}),
+        location: noteLocation.trim(),
         status,
         category: projectCategory
       },
@@ -485,41 +483,6 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
             ))}
           </div>
         </div>
-
-        {/* Location Dropdown — shown ONLY for notes created from the main project page (not on PDF plans) */}
-        {isProjectPageNote && (
-          <div className="field-group">
-            <div className="field-label-row">
-              <label className="field-label" htmlFor="ann-note-location">
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  <MapPin size={13} />
-                  <span>{t.noteLocationLabel}</span>
-                </span>
-              </label>
-              <button
-                type="button"
-                className="template-star-btn"
-                onClick={onOpenLocationsConfig}
-              >
-                <Settings2 size={12} />
-                <span>{t.configureLocationsLink}</span>
-              </button>
-            </div>
-            <select
-              id="ann-note-location"
-              className="field-select"
-              value={noteLocation}
-              onChange={(e) => setNoteLocation(e.target.value)}
-            >
-              <option value="">{t.noteLocationNone}</option>
-              {locationOptions.map((locName) => (
-                <option key={locName} value={locName}>
-                  {locName}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
 
         {/* Remark Textarea with Smart Autocomplete from Existing & Standard Remarks */}
         <div className="field-group autocomplete-container">
@@ -702,9 +665,7 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
           )}
 
           {/* Attached Photos, Videos & Voice Notes List */}
-          {mediaItems.length === 0 ? (
-            <div className="empty-media-note">{t.noMediaYet}</div>
-          ) : (
+          {mediaItems.length > 0 && (
             <div className="media-attachments-grid">
               {mediaItems.map((item) => {
                 const url = mediaUrls.get(item.id);
@@ -753,6 +714,39 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
               })}
             </div>
           )}
+        </div>
+
+        {/* Location Dropdown — placed right under Photo / Video / Audio / Gallery controls */}
+        <div className="field-group">
+          <div className="field-label-row">
+            <label className="field-label" htmlFor="ann-note-location">
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <MapPin size={13} />
+                <span>{t.noteLocationLabel}</span>
+              </span>
+            </label>
+            <button
+              type="button"
+              className="template-star-btn"
+              onClick={onOpenLocationsConfig}
+            >
+              <Settings2 size={12} />
+              <span>{t.configureLocationsLink}</span>
+            </button>
+          </div>
+          <select
+            id="ann-note-location"
+            className="field-select"
+            value={noteLocation}
+            onChange={(e) => setNoteLocation(e.target.value)}
+          >
+            <option value="">{t.noteLocationNone}</option>
+            {locationOptions.map((locName) => (
+              <option key={locName} value={locName}>
+                {locName}
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* Footer Actions */}

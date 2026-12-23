@@ -297,6 +297,11 @@ export async function exportAnnotatedSupervisionReport(params: {
           <td>
             <span class="pin-badge st-${ann.status}">#${ann.pinNumber}</span>
             <div class="meta" style="margin-top:4px;">${escapeHtml(t.pageOf)} ${ann.pageNumber}</div>
+            ${
+              ann.location
+                ? `<div class="meta" style="margin-top:2px;font-weight:600;color:#14202E;">📍 ${escapeHtml(ann.location)}</div>`
+                : ''
+            }
           </td>
           <td>
             <div style="font-family:monospace;font-size:11.5px;">${escapeHtml(
@@ -532,7 +537,7 @@ export async function exportProjectNotesSummaryReport(params: {
             <span class="pin-badge st-${ann.status}">#${ann.pinNumber}</span>
             <div class="meta" style="margin-top:4px;">${escapeHtml(sourceLabel)}</div>
             ${
-              !ann.documentId && ann.location
+              ann.location
                 ? `<div class="meta" style="margin-top:2px;font-weight:600;color:#14202E;">📍 ${escapeHtml(ann.location)}</div>`
                 : ''
             }
