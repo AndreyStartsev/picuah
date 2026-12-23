@@ -7,6 +7,7 @@ interface ModalDialogProps {
   titleId: string;
   title: React.ReactNode;
   subtitle?: React.ReactNode;
+  headerActions?: React.ReactNode;
   variant?: 'center' | 'sheet';
   closeLabel: string;
   children: React.ReactNode;
@@ -23,6 +24,7 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
   titleId,
   title,
   subtitle,
+  headerActions,
   variant = 'center',
   closeLabel,
   children
@@ -92,14 +94,17 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
           </h1>
           {subtitle && <div className="dialog-subtitle">{subtitle}</div>}
         </div>
-        <button
-          type="button"
-          className="icon-tool-btn"
-          onClick={() => dialogRef.current?.close()}
-          aria-label={closeLabel}
-        >
-          <X size={18} />
-        </button>
+        <div className="dialog-header-actions">
+          {headerActions}
+          <button
+            type="button"
+            className="icon-tool-btn"
+            onClick={() => dialogRef.current?.close()}
+            aria-label={closeLabel}
+          >
+            <X size={18} />
+          </button>
+        </div>
       </div>
       <div className="dialog-body">{children}</div>
     </dialog>

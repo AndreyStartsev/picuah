@@ -410,15 +410,24 @@ export const QuickCaptureOverlay: React.FC<QuickCaptureOverlayProps> = ({
           <div className="quick-note-header">
             <span className="pin-pill status-open">#{ann.pinNumber}</span>
             <span className="field-label">{t.quickNote}</span>
-            <button
-              type="button"
-              className="icon-tool-btn"
-              style={{ marginInlineStart: 'auto' }}
-              onClick={() => onCancel(ann.id)}
-              aria-label={t.cancel}
-            >
-              <X size={17} />
-            </button>
+            <div className="quick-note-header-actions">
+              <button
+                type="button"
+                className="btn-header-save"
+                onClick={handleSaveQuickNote}
+              >
+                <Check size={15} />
+                <span>{t.save}</span>
+              </button>
+              <button
+                type="button"
+                className="icon-tool-btn"
+                onClick={() => onCancel(ann.id)}
+                aria-label={t.cancel}
+              >
+                <X size={17} />
+              </button>
+            </div>
           </div>
 
           {showSuggestions && noteText.trim().length > 0 && suggestions.length > 0 && (
@@ -445,31 +454,25 @@ export const QuickCaptureOverlay: React.FC<QuickCaptureOverlayProps> = ({
             </div>
           )}
 
-          <div className="quick-note-input-row">
-            <textarea
-              className="remark-textarea quick-note-textarea"
-              rows={2}
-              autoFocus
-              value={noteText}
-              placeholder={t.quickNotePlaceholder}
-              onChange={(e) => {
-                setNoteText(e.target.value);
-                setShowSuggestions(e.target.value.trim().length > 0);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                  e.preventDefault();
-                  handleSaveQuickNote();
-                } else if (e.key === 'Escape') {
-                  onCancel(ann.id);
-                }
-              }}
-            />
-            <button type="button" className="btn-primary" onClick={handleSaveQuickNote}>
-              <Check size={17} />
-              <span>{t.save}</span>
-            </button>
-          </div>
+          <textarea
+            className="remark-textarea quick-note-textarea"
+            rows={4}
+            autoFocus
+            value={noteText}
+            placeholder={t.quickNotePlaceholder}
+            onChange={(e) => {
+              setNoteText(e.target.value);
+              setShowSuggestions(e.target.value.trim().length > 0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                handleSaveQuickNote();
+              } else if (e.key === 'Escape') {
+                onCancel(ann.id);
+              }
+            }}
+          />
         </div>
       )}
 

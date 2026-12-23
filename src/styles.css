@@ -1100,6 +1100,33 @@ dialog.dialog-bottom-sheet {
   flex: 1 1 0;
 }
 
+.dialog-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-header-save {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: var(--accent-cobalt);
+  color: var(--surface-white);
+  border: none;
+  border-radius: 6px;
+  padding: 5px 11px;
+  font-size: 12.5px;
+  font-weight: 600;
+  min-block-size: 30px;
+  white-space: nowrap;
+}
+
+.btn-header-save:hover {
+  background: #0C4399;
+}
+
 .dialog-title {
   margin: 0;
   font-size: 15.5px;
@@ -1201,8 +1228,8 @@ dialog.dialog-bottom-sheet {
 
 .remark-textarea {
   resize: vertical;
-  min-block-size: 72px;
-  line-height: 1.4;
+  min-block-size: 100px;
+  line-height: 1.45;
 }
 
 .status-segmented {
@@ -1438,16 +1465,17 @@ dialog.dialog-bottom-sheet {
   gap: 8px;
 }
 
-.quick-note-input-row {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
+.quick-note-header-actions {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .quick-note-textarea {
-  flex: 1 1 0;
+  inline-size: 100%;
   min-inline-size: 0;
-  min-block-size: 50px;
+  min-block-size: 92px;
 }
 
 .quick-bar-actions {
@@ -2262,7 +2290,7 @@ dialog.dialog-bottom-sheet {
   }
 
   .remark-textarea {
-    min-block-size: 64px;
+    min-block-size: 94px;
   }
 
   .seg-btn {

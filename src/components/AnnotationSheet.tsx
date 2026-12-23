@@ -497,6 +497,32 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
           )}
         </div>
       }
+      headerActions={
+        <>
+          <button
+            type="button"
+            className="icon-danger-btn"
+            aria-label={t.delete}
+            title={t.delete}
+            onClick={async () => {
+              if (window.confirm(t.deleteConfirmPin)) {
+                await onDeleteAnnotation(annotation.id);
+                onClose();
+              }
+            }}
+          >
+            <Trash2 size={16} />
+          </button>
+          <button
+            type="button"
+            className="btn-header-save"
+            onClick={handleSave}
+          >
+            <Check size={15} />
+            <span>{t.save}</span>
+          </button>
+        </>
+      }
     >
       <div className="annotation-form-grid">
         {/* Status Row */}
@@ -535,7 +561,7 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
           <textarea
             id="ann-remark-text"
             className="remark-textarea"
-            rows={3}
+            rows={4}
             value={text}
             placeholder={t.remarkPlaceholder}
             onFocus={() => {
@@ -788,35 +814,6 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
               </optgroup>
             ))}
           </select>
-        </div>
-
-        {/* Footer Actions */}
-        <div className="sheet-footer-actions">
-          <button
-            type="button"
-            className="btn-danger-outline"
-            aria-label={t.delete}
-            title={t.delete}
-            onClick={async () => {
-              if (window.confirm(t.deleteConfirmPin)) {
-                await onDeleteAnnotation(annotation.id);
-                onClose();
-              }
-            }}
-          >
-            <Trash2 size={16} />
-            <span className="hide-xxs">{t.delete}</span>
-          </button>
-
-          <div className="sheet-save-group">
-            <button type="button" className="btn-ghost" onClick={onClose}>
-              {t.cancel}
-            </button>
-            <button type="button" className="btn-primary" onClick={handleSave}>
-              <Check size={17} />
-              <span>{t.save}</span>
-            </button>
-          </div>
         </div>
       </div>
     </ModalDialog>
