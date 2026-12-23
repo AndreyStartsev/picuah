@@ -93,6 +93,8 @@ export interface TranslationDictionary {
   mobileQrHint: string;
   copyLink: string;
   linkCopied: string;
+  enterFullscreen: string;
+  exitFullscreen: string;
   statuses: Record<AnnotationStatus, string>;
 }
 
@@ -190,6 +192,8 @@ export const translations: Record<Language, TranslationDictionary> = {
     mobileQrHint: 'Наведите камеру телефона на QR-код. На iPhone в Safari нажмите «Поделиться → На экран Домой», чтобы установить приложение с постоянным офлайн-хранилищем.',
     copyLink: 'Копировать ссылку',
     linkCopied: 'Ссылка скопирована',
+    enterFullscreen: 'На весь экран',
+    exitFullscreen: 'Обычный вид',
     statuses: {
       open: 'Замечание открыто',
       in_progress: 'В устранении',
@@ -289,6 +293,8 @@ export const translations: Record<Language, TranslationDictionary> = {
     mobileQrHint: 'סרוק את קוד ה-QR במצלמת הטלפון. באייפון (Safari) לחץ על "שיתוף ← הוסף למסך הבית" להתקנת האפליקציה ושמירת הנתונים אופליין.',
     copyLink: 'העתק קישור',
     linkCopied: 'הקישור הועתק',
+    enterFullscreen: 'מסך מלא',
+    exitFullscreen: 'תצוגה רגילה',
     statuses: {
       open: 'פתוח לטיפול',
       in_progress: 'בביצוע תיקון',
@@ -388,6 +394,8 @@ export const translations: Record<Language, TranslationDictionary> = {
     mobileQrHint: 'Scan this QR code with your phone camera. On iPhone in Safari tap "Share → Add to Home Screen" for full offline storage.',
     copyLink: 'Copy link',
     linkCopied: 'Link copied',
+    enterFullscreen: 'Full screen',
+    exitFullscreen: 'Exit full screen',
     statuses: {
       open: 'Open issue',
       in_progress: 'In remediation',

@@ -7,12 +7,14 @@ import {
   Check,
   Cloud,
   Copy,
+  Expand,
   FilePlus2,
   FileText,
   FolderPlus,
   ListChecks,
   QrCode,
   Search,
+  Shrink,
   Trash2,
   Wifi,
   WifiOff
@@ -59,6 +61,7 @@ export const App: React.FC = () => {
   const [isQrOpen, setIsQrOpen] = useState<boolean>(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copiedUrl, setCopiedUrl] = useState<boolean>(false);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [isNewProjectOpen, setIsNewProjectOpen] = useState<boolean>(false);
   const [isUploadingPdf, setIsUploadingPdf] = useState<boolean>(false);
   const [isExportingReport, setIsExportingReport] = useState<boolean>(false);
@@ -117,6 +120,58 @@ export const App: React.FC = () => {
       window.removeEventListener('offline', onOffline);
     };
   }, []);
+
+  // Sync native browser Fullscreen API state (Esc / Android back gesture)
+  useEffect(() => {
+    const onFsChange = () => {
+      const docAny = document as Document & { webkitFullscreenElement?: Element | null };
+      const nativeActive = Boolean(document.fullscreenElement || docAny.webkitFullscreenElement);
+      if (!nativeActive) {
+        setIsFullscreen(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange);
+    };
+  }, []);
+
+  const handleToggleFullscreen = async () => {
+    const docEl = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    const docAny = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    const nativeActive = Boolean(document.fullscreenElement || docAny.webkitFullscreenElement);
+
+    if (!isFullscreen && !nativeActive) {
+      setIsFullscreen(true);
+      try {
+        if (docEl.requestFullscreen) {
+          await docEl.requestFullscreen();
+        } else if (docEl.webkitRequestFullscreen) {
+          await docEl.webkitRequestFullscreen();
+        }
+      } catch {
+        // Fallback: immersive in-app fullscreen still activates (e.g. on iPhone Safari)
+      }
+    } else {
+      setIsFullscreen(false);
+      try {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if (docAny.webkitFullscreenElement && docAny.webkitExitFullscreen) {
+          await docAny.webkitExitFullscreen();
+        }
+      } catch {
+        // Ignore if already exited
+      }
+    }
+  };
 
   // Seed initial structural plan & standard templates on first launch
   useEffect(() => {
@@ -499,91 +554,103 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-frame">
-      {/* Top Technical Title-Block Header */}
-      <header className="topbar">
-        <div className="topbar-start">
-          {activeDocument ? (
+      {/* Top Technical Title-Block Header (hidden when viewing a drawing in immersive fullscreen) */}
+      {!(activeDocument && isFullscreen) && (
+        <header className="topbar">
+          <div className="topbar-start">
+            {activeDocument ? (
+              <button
+                type="button"
+                className="btn-back-drawings"
+                onClick={() => {
+                  setActiveDocumentId(null);
+                  setHighlightedAnnotationId(null);
+                }}
+                aria-label={t.backToDrawings}
+              >
+                <ArrowLeft size={16} className="rtl-flip" />
+                <span className="hide-xxs">{t.backToDrawings}</span>
+              </button>
+            ) : (
+              <div className="brand-lockup">
+                <span className="brand-mark" aria-hidden="true" />
+                <div>
+                  <div className="brand-name">{t.appTitle}</div>
+                  <div className="brand-sub">{t.appSubtitle}</div>
+                </div>
+              </div>
+            )}
+
+            {activeDocument && (
+              <select
+                className="active-sheet-switcher"
+                value={activeDocument.id}
+                onChange={(e) => {
+                  setActiveDocumentId(e.target.value);
+                  setCurrentPage(1);
+                }}
+                aria-label={t.drawingsRegister}
+              >
+                {documents.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.sheetCode} — {d.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          <div className="topbar-end">
+            <span className={`net-pill hide-xxs ${isOnline ? 'is-online' : 'is-offline'}`}>
+              {isOnline ? <Wifi size={13} /> : <WifiOff size={13} />}
+              <span className="hide-xs">{isOnline ? t.onlineStatus : t.offlineStatus}</span>
+            </span>
+
             <button
               type="button"
-              className="btn-back-drawings"
-              onClick={() => {
-                setActiveDocumentId(null);
-                setHighlightedAnnotationId(null);
-              }}
-              aria-label={t.backToDrawings}
+              className="btn-top-action"
+              onClick={handleToggleFullscreen}
+              title={isFullscreen ? t.exitFullscreen : t.enterFullscreen}
+              aria-label={isFullscreen ? t.exitFullscreen : t.enterFullscreen}
             >
-              <ArrowLeft size={16} className="rtl-flip" />
-              <span className="hide-xxs">{t.backToDrawings}</span>
+              {isFullscreen ? <Shrink size={15} /> : <Expand size={15} />}
             </button>
-          ) : (
-            <div className="brand-lockup">
-              <span className="brand-mark" aria-hidden="true" />
-              <div>
-                <div className="brand-name">{t.appTitle}</div>
-                <div className="brand-sub">{t.appSubtitle}</div>
-              </div>
-            </div>
-          )}
 
-          {activeDocument && (
-            <select
-              className="active-sheet-switcher"
-              value={activeDocument.id}
-              onChange={(e) => {
-                setActiveDocumentId(e.target.value);
-                setCurrentPage(1);
-              }}
-              aria-label={t.drawingsRegister}
+            <button
+              type="button"
+              className="btn-top-action"
+              onClick={() => setIsQrOpen(true)}
+              title={t.mobileQrTitle}
             >
-              {documents.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.sheetCode} — {d.name}
-                </option>
+              <QrCode size={15} />
+              <span className="hide-xs">{t.mobileQrBtn}</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn-top-action"
+              onClick={() => setIsCloudOpen(true)}
+              title={t.cloudModalTitle}
+            >
+              <Cloud size={15} />
+              <span className="hide-xs">{t.cloudSync}</span>
+            </button>
+
+            <div className="lang-switcher" role="group" aria-label="Language">
+              {(['ru', 'he', 'en'] as Language[]).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  className={`lang-btn ${lang === code ? 'is-active' : ''}`}
+                  onClick={() => setLang(code)}
+                >
+                  {code === 'ru' ? 'RU' : code === 'he' ? 'עב' : 'EN'}
+                </button>
               ))}
-            </select>
-          )}
-        </div>
-
-        <div className="topbar-end">
-          <span className={`net-pill ${isOnline ? 'is-online' : 'is-offline'}`}>
-            {isOnline ? <Wifi size={13} /> : <WifiOff size={13} />}
-            <span className="hide-xs">{isOnline ? t.onlineStatus : t.offlineStatus}</span>
-          </span>
-
-          <button
-            type="button"
-            className="btn-top-action"
-            onClick={() => setIsQrOpen(true)}
-            title={t.mobileQrTitle}
-          >
-            <QrCode size={15} />
-            <span className="hide-xs">{t.mobileQrBtn}</span>
-          </button>
-
-          <button
-            type="button"
-            className="btn-top-action"
-            onClick={() => setIsCloudOpen(true)}
-            title={t.cloudModalTitle}
-          >
-            <Cloud size={15} />
-            <span className="hide-xs">{t.cloudSync}</span>
-          </button>
-
-          <div className="lang-switcher" role="group" aria-label="Language">
-            {(['ru', 'he', 'en'] as Language[]).map((code) => (
-              <button
-                key={code}
-                type="button"
-                className={`lang-btn ${lang === code ? 'is-active' : ''}`}
-                onClick={() => setLang(code)}
-              >
-                {code === 'ru' ? 'RU' : code === 'he' ? 'עב' : 'EN'}
-              </button>
-            ))}
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+      )}
 
       {/* Hidden PDF File Input & Synchronous iOS Safari Quick Camera Inputs */}
       <input
@@ -638,6 +705,8 @@ export const App: React.FC = () => {
             }}
             onExportReport={handleExportPdfReport}
             isExportingReport={isExportingReport}
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={handleToggleFullscreen}
             lang={lang}
           />
           <QuickCaptureOverlay

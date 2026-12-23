@@ -4,6 +4,7 @@ import {
   Camera,
   ChevronLeft,
   ChevronRight,
+  Expand,
   FileDown,
   FileText,
   Maximize2,
@@ -11,6 +12,7 @@ import {
   Minus,
   Plus,
   Search,
+  Shrink,
   StickyNote,
   Video
 } from 'lucide-react';
@@ -42,6 +44,8 @@ interface PdfBlueprintViewerProps {
   onSelectPin: (annotation: Annotation) => void;
   onExportReport: () => void;
   isExportingReport: boolean;
+  isFullscreen: boolean;
+  onToggleFullscreen: () => void;
   lang: Language;
 }
 
@@ -57,6 +61,8 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
   onSelectPin,
   onExportReport,
   isExportingReport,
+  isFullscreen,
+  onToggleFullscreen,
   lang
 }) => {
   const t = translations[lang];
@@ -442,102 +448,131 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
 
   return (
     <div className="blueprint-shell">
-      {/* Top Drawing Filter & Sheet Controls Strip */}
-      <div className="blueprint-toolbar">
-        <div className="blueprint-filter-group">
-          <div className="sheet-search-box">
-            <Search size={15} />
-            <input
-              type="search"
-              value={sheetQuery}
-              onChange={(e) => setSheetQuery(e.target.value)}
-              placeholder={t.searchInDrawing}
-              aria-label={t.searchInDrawing}
-            />
+      {/* Top Drawing Filter & Sheet Controls Strip (hidden in immersive fullscreen mode) */}
+      {!isFullscreen && (
+        <div className="blueprint-toolbar">
+          <div className="blueprint-filter-group">
+            <div className="sheet-search-box">
+              <Search size={15} />
+              <input
+                type="search"
+                value={sheetQuery}
+                onChange={(e) => setSheetQuery(e.target.value)}
+                placeholder={t.searchInDrawing}
+                aria-label={t.searchInDrawing}
+              />
+            </div>
+
+            <select
+              className="status-select-compact"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as AnnotationStatus | 'all')}
+              aria-label={t.statusLabel}
+            >
+              <option value="all">{t.filterAll}</option>
+              <option value="open">{t.statuses.open}</option>
+              <option value="in_progress">{t.statuses.in_progress}</option>
+              <option value="resolved">{t.statuses.resolved}</option>
+            </select>
           </div>
 
-          <select
-            className="status-select-compact"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as AnnotationStatus | 'all')}
-            aria-label={t.statusLabel}
-          >
-            <option value="all">{t.filterAll}</option>
-            <option value="open">{t.statuses.open}</option>
-            <option value="in_progress">{t.statuses.in_progress}</option>
-            <option value="resolved">{t.statuses.resolved}</option>
-          </select>
-        </div>
+          <div className="blueprint-sheet-controls">
+            {numPages > 1 && (
+              <div className="sheet-pager" dir="ltr">
+                <button
+                  type="button"
+                  className="icon-tool-btn"
+                  disabled={currentPage <= 1}
+                  onClick={() => onPageChange(currentPage - 1)}
+                  aria-label="Previous sheet"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                <span className="mono-badge">
+                  {currentPage} / {numPages}
+                </span>
+                <button
+                  type="button"
+                  className="icon-tool-btn"
+                  disabled={currentPage >= numPages}
+                  onClick={() => onPageChange(currentPage + 1)}
+                  aria-label="Next sheet"
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            )}
 
-        <div className="blueprint-sheet-controls">
-          {numPages > 1 && (
-            <div className="sheet-pager" dir="ltr">
+            <div className="zoom-controls" dir="ltr">
               <button
                 type="button"
-                className="icon-tool-btn"
-                disabled={currentPage <= 1}
-                onClick={() => onPageChange(currentPage - 1)}
-                aria-label="Previous sheet"
+                className="icon-tool-btn hide-xs"
+                onClick={() => zoomAroundCenter(0.84)}
+                title={t.zoomOut}
+                aria-label={t.zoomOut}
               >
-                <ChevronLeft size={16} />
+                <Minus size={15} />
               </button>
-              <span className="mono-badge">
-                {currentPage} / {numPages}
-              </span>
+              <span className="mono-badge">{Math.round(scale * 100)}%</span>
+              <button
+                type="button"
+                className="icon-tool-btn hide-xs"
+                onClick={() => zoomAroundCenter(1.18)}
+                title={t.zoomIn}
+                aria-label={t.zoomIn}
+              >
+                <Plus size={15} />
+              </button>
               <button
                 type="button"
                 className="icon-tool-btn"
-                disabled={currentPage >= numPages}
-                onClick={() => onPageChange(currentPage + 1)}
-                aria-label="Next sheet"
+                onClick={() => fitPageToViewport(pageSize.width, pageSize.height)}
+                title={t.resetZoom}
+                aria-label={t.resetZoom}
               >
-                <ChevronRight size={16} />
+                <Maximize2 size={15} />
               </button>
             </div>
-          )}
 
-          <div className="zoom-controls" dir="ltr">
-            <button
-              type="button"
-              className="icon-tool-btn hide-xs"
-              onClick={() => zoomAroundCenter(0.84)}
-              title={t.zoomOut}
-              aria-label={t.zoomOut}
-            >
-              <Minus size={15} />
-            </button>
-            <span className="mono-badge">{Math.round(scale * 100)}%</span>
-            <button
-              type="button"
-              className="icon-tool-btn hide-xs"
-              onClick={() => zoomAroundCenter(1.18)}
-              title={t.zoomIn}
-              aria-label={t.zoomIn}
-            >
-              <Plus size={15} />
-            </button>
-            <button
-              type="button"
-              className="icon-tool-btn"
-              onClick={() => fitPageToViewport(pageSize.width, pageSize.height)}
-              title={t.resetZoom}
-              aria-label={t.resetZoom}
-            >
-              <Maximize2 size={15} />
-            </button>
+            <div className="toolbar-end-btns">
+              <button
+                type="button"
+                className="btn-secondary-compact"
+                onClick={onExportReport}
+                disabled={isExportingReport}
+              >
+                <FileDown size={15} />
+                <span>{isExportingReport ? t.generatingReport : t.exportReport}</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn-secondary-compact"
+                onClick={onToggleFullscreen}
+                title={t.enterFullscreen}
+                aria-label={t.enterFullscreen}
+              >
+                <Expand size={15} />
+                <span className="hide-xs">{t.enterFullscreen}</span>
+              </button>
+            </div>
           </div>
-
-          <button
-            type="button"
-            className="btn-secondary-compact"
-            onClick={onExportReport}
-            disabled={isExportingReport}
-          >
-            <FileDown size={15} />
-            <span>{isExportingReport ? t.generatingReport : t.exportReport}</span>
-          </button>
         </div>
-      </div>
+      )}
+
+      {/* Floating Exit Fullscreen Button when blueprint occupies 100% of the screen */}
+      {isFullscreen && (
+        <button
+          type="button"
+          className="btn-exit-fullscreen"
+          onClick={onToggleFullscreen}
+          title={t.exitFullscreen}
+          aria-label={t.exitFullscreen}
+        >
+          <Shrink size={16} />
+          <span className="hide-xs">{t.exitFullscreen}</span>
+        </button>
+      )}
 
       {/* Interactive Blueprint Viewport (always LTR coordinate space so x%/y% never mirror in RTL) */}
       <div
