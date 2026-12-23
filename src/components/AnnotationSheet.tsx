@@ -405,13 +405,10 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
 
   const isProjectPageNote = !annotation.documentId;
 
-  const locationOptions = useMemo(() => {
-    const list = [...checkedLocations];
-    if (noteLocation && !list.includes(noteLocation)) {
-      list.unshift(noteLocation);
-    }
-    return list;
-  }, [checkedLocations, noteLocation]);
+  const locationOptions =
+    noteLocation && !checkedLocations.includes(noteLocation)
+      ? [noteLocation, ...checkedLocations]
+      : checkedLocations;
 
   const handleSave = async () => {
     await onSaveAnnotation(
