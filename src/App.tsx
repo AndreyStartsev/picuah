@@ -18,6 +18,7 @@ import {
   Search,
   Share2,
   Shrink,
+  StickyNote,
   Trash2,
   Wifi,
   WifiOff
@@ -33,7 +34,10 @@ import {
 import { translations } from './i18n/translations';
 import { db, generateId } from './db/database';
 import { seedInitialWorkspaceIfEmpty } from './services/samplePdf';
-import { exportAnnotatedSupervisionReport } from './services/pdfReport';
+import {
+  exportAnnotatedSupervisionReport,
+  exportProjectNotesSummaryReport
+} from './services/pdfReport';
 import {
   exportProjectPortableBundle,
   exportProjectShareableContainer,
@@ -89,6 +93,7 @@ export const App: React.FC = () => {
 
   const pdfUploadInputRef = useRef<HTMLInputElement | null>(null);
   const projectImportInputRef = useRef<HTMLInputElement | null>(null);
+  const unsavedProjectNoteIdRef = useRef<string | null>(null);
   const quickMobilePhotoRef = useRef<HTMLInputElement | null>(null);
   const quickMobileVideoRef = useRef<HTMLInputElement | null>(null);
   const quickMobileAudioRef = useRef<HTMLInputElement | null>(null);
@@ -508,10 +513,41 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleCreateProjectNote = async () => {
+    if (!activeProject) return;
+    const projectOnlyNotes = projectAnnotations.filter((a) => !a.documentId);
+    const maxNum = projectOnlyNotes.reduce((max, a) => Math.max(max, a.pinNumber), 0);
+    const now = Date.now();
+    const newNote: Annotation = {
+      id: generateId('note'),
+      projectId: activeProject.id,
+      documentId: '',
+      pinNumber: maxNum + 1,
+      pageNumber: 0,
+      xPercent: 0,
+      yPercent: 0,
+      text: '',
+      category: activeProject.category || '',
+      status: 'open',
+      createdAt: now,
+      updatedAt: now,
+      syncState: 'pending'
+    };
+    await db.annotations.add(newNote);
+    await db.projects.update(activeProject.id, { updatedAt: now });
+    unsavedProjectNoteIdRef.current = newNote.id;
+    setActiveTab('remarks');
+    setSelectedAnnotationId(newNote.id);
+    setIsAnnotationSheetOpen(true);
+  };
+
   const handleSaveAnnotation = async (
     id: string,
     patch: { text: string; status: AnnotationStatus; category: AnnotationCategory }
   ) => {
+    if (unsavedProjectNoteIdRef.current === id) {
+      unsavedProjectNoteIdRef.current = null;
+    }
     const now = Date.now();
     await db.annotations.update(id, {
       ...patch,
@@ -520,6 +556,22 @@ export const App: React.FC = () => {
     });
     if (activeProject) {
       await db.projects.update(activeProject.id, { updatedAt: now });
+    }
+  };
+
+  const handleCloseAnnotationSheet = async () => {
+    setIsAnnotationSheetOpen(false);
+    const draftId = unsavedProjectNoteIdRef.current;
+    if (draftId) {
+      unsavedProjectNoteIdRef.current = null;
+      const [ann, attachedCount] = await Promise.all([
+        db.annotations.get(draftId),
+        db.media.where('annotationId').equals(draftId).count()
+      ]);
+      if (ann && !ann.documentId && !ann.text.trim() && attachedCount === 0) {
+        await db.annotations.delete(draftId);
+        setSelectedAnnotationId(null);
+      }
     }
   };
 
@@ -648,6 +700,24 @@ export const App: React.FC = () => {
       });
     } catch (err) {
       console.error('Report export failed:', err);
+    } finally {
+      setIsExportingReport(false);
+    }
+  };
+
+  const handleExportProjectSummaryReport = async () => {
+    if (!activeProject) return;
+    setIsExportingReport(true);
+    try {
+      await exportProjectNotesSummaryReport({
+        project: activeProject,
+        documents,
+        annotations: projectAnnotations,
+        mediaByAnnotation: mediaByAnnotationMap,
+        lang
+      });
+    } catch (err) {
+      console.error('Project summary report failed:', err);
     } finally {
       setIsExportingReport(false);
     }
@@ -949,15 +1019,27 @@ export const App: React.FC = () => {
                 </button>
               </div>
 
-              <button
-                type="button"
-                className="btn-primary-upload"
-                disabled={isUploadingPdf || !activeProject}
-                onClick={() => pdfUploadInputRef.current?.click()}
-              >
-                <FilePlus2 size={18} />
-                <span>{isUploadingPdf ? t.uploadingPdf : t.uploadPdf}</span>
-              </button>
+              <div className="project-primary-actions">
+                <button
+                  type="button"
+                  className="btn-project-note"
+                  disabled={!activeProject}
+                  onClick={handleCreateProjectNote}
+                >
+                  <StickyNote size={17} />
+                  <span>+ {t.addProjectNoteBtn}</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="btn-primary-upload"
+                  disabled={isUploadingPdf || !activeProject}
+                  onClick={() => pdfUploadInputRef.current?.click()}
+                >
+                  <FilePlus2 size={18} />
+                  <span>{isUploadingPdf ? t.uploadingPdf : t.uploadPdf}</span>
+                </button>
+              </div>
             </div>
           </section>
 
@@ -1090,6 +1172,14 @@ export const App: React.FC = () => {
               searchQuery={globalSearch}
               onSearchQueryChange={setGlobalSearch}
               onLocateAnnotation={handleLocateFromSearch}
+              onOpenAnnotation={(ann) => {
+                unsavedProjectNoteIdRef.current = null;
+                setSelectedAnnotationId(ann.id);
+                setIsAnnotationSheetOpen(true);
+              }}
+              onCreateProjectNote={handleCreateProjectNote}
+              onExportProjectReport={handleExportProjectSummaryReport}
+              isExportingReport={isExportingReport}
               lang={lang}
             />
           )}
@@ -1108,7 +1198,7 @@ export const App: React.FC = () => {
         projectCategory={activeProject?.category || ''}
         mediaItems={selectedAnnotationMedia}
         open={isAnnotationSheetOpen && selectedAnnotation !== null}
-        onClose={() => setIsAnnotationSheetOpen(false)}
+        onClose={handleCloseAnnotationSheet}
         onSaveAnnotation={handleSaveAnnotation}
         onDeleteAnnotation={handleDeleteAnnotation}
         lang={lang}

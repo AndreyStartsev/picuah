@@ -102,6 +102,10 @@ export interface TranslationDictionary {
   importingProject: string;
   projectImportedToast: string;
   projectExportedToast: string;
+  projectNoteTitle: string;
+  addProjectNoteBtn: string;
+  projectNoteTag: string;
+  openNoteCardBtn: string;
   statuses: Record<AnnotationStatus, string>;
 }
 
@@ -208,6 +212,10 @@ export const translations: Record<Language, TranslationDictionary> = {
     importingProject: 'Загрузка...',
     projectImportedToast: 'Проект открыт',
     projectExportedToast: 'Файл проекта сохранён',
+    projectNoteTitle: 'Заметка проекта',
+    addProjectNoteBtn: 'Заметка',
+    projectNoteTag: 'Объект',
+    openNoteCardBtn: 'Открыть',
     statuses: {
       open: 'Замечание открыто',
       in_progress: 'В устранении',
@@ -316,6 +324,10 @@ export const translations: Record<Language, TranslationDictionary> = {
     importingProject: 'טוען...',
     projectImportedToast: 'הפרויקט נטען',
     projectExportedToast: 'קובץ הפרויקט נשמר',
+    projectNoteTitle: 'הערת פרויקט',
+    addProjectNoteBtn: 'הערה',
+    projectNoteTag: 'פרויקט',
+    openNoteCardBtn: 'פתח',
     statuses: {
       open: 'פתוח לטיפול',
       in_progress: 'בביצוע תיקון',
@@ -424,6 +436,10 @@ export const translations: Record<Language, TranslationDictionary> = {
     importingProject: 'Loading...',
     projectImportedToast: 'Project opened',
     projectExportedToast: 'Project package saved',
+    projectNoteTitle: 'Project note',
+    addProjectNoteBtn: 'Note',
+    projectNoteTag: 'Project',
+    openNoteCardBtn: 'Open',
     statuses: {
       open: 'Open issue',
       in_progress: 'In remediation',

@@ -1,5 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { Camera, LocateFixed, Mic, Search, Video } from 'lucide-react';
+import {
+  Camera,
+  FileDown,
+  FileText,
+  LocateFixed,
+  Mic,
+  Plus,
+  Search,
+  StickyNote,
+  Video
+} from 'lucide-react';
 import {
   Annotation,
   AnnotationCategory,
@@ -17,6 +27,10 @@ interface GlobalRemarksPanelProps {
   searchQuery: string;
   onSearchQueryChange: (q: string) => void;
   onLocateAnnotation: (annotation: Annotation) => void;
+  onOpenAnnotation: (annotation: Annotation) => void;
+  onCreateProjectNote: () => void;
+  onExportProjectReport: () => void;
+  isExportingReport: boolean;
   lang: Language;
 }
 
@@ -27,6 +41,10 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
   searchQuery,
   onSearchQueryChange,
   onLocateAnnotation,
+  onOpenAnnotation,
+  onCreateProjectNote,
+  onExportProjectReport,
+  isExportingReport,
   lang
 }) => {
   const t = translations[lang];
@@ -72,12 +90,12 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
         if (onlyWithMedia && mList.length === 0) return false;
 
         if (q) {
-          const doc = docById.get(ann.documentId);
+          const doc = ann.documentId ? docById.get(ann.documentId) : undefined;
           const haystack = [
             `#${ann.pinNumber}`,
             ann.text,
             doc?.name || '',
-            doc?.sheetCode || '',
+            doc?.sheetCode || t.projectNoteTag,
             ann.category || '',
             t.statuses[ann.status]
           ]
@@ -93,15 +111,26 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
   return (
     <section className="remarks-register-section">
       <div className="remarks-filter-bar">
-        <div className="global-search-input-wrap">
-          <Search size={17} />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => onSearchQueryChange(e.target.value)}
-            placeholder={t.searchPlaceholder}
-            aria-label={t.searchPlaceholder}
-          />
+        <div className="remarks-top-search-row">
+          <div className="global-search-input-wrap">
+            <Search size={17} />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => onSearchQueryChange(e.target.value)}
+              placeholder={t.searchPlaceholder}
+              aria-label={t.searchPlaceholder}
+            />
+          </div>
+
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={onCreateProjectNote}
+          >
+            <Plus size={16} />
+            <span>{t.addProjectNoteBtn}</span>
+          </button>
         </div>
 
         <div className="filter-chips-row">
@@ -139,6 +168,19 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
             />
             <span>{t.withMediaOnly}</span>
           </label>
+
+          {annotations.length > 0 && (
+            <button
+              type="button"
+              className="btn-secondary-compact"
+              style={{ marginInlineStart: 'auto' }}
+              disabled={isExportingReport}
+              onClick={onExportProjectReport}
+            >
+              <FileDown size={15} />
+              <span>{isExportingReport ? t.generatingReport : t.exportReport}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -147,23 +189,35 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
       ) : (
         <div className="remarks-table-list">
           {filtered.map((ann) => {
-            const doc = docById.get(ann.documentId);
+            const isProjectNote = !ann.documentId;
+            const doc = ann.documentId ? docById.get(ann.documentId) : undefined;
             const items = mediaByAnn.get(ann.id) || [];
             const photos = items.filter((m) => m.type === 'photo').length;
             const videos = items.filter((m) => m.type === 'video').length;
             const audios = items.filter((m) => m.type === 'audio').length;
 
             return (
-              <article key={ann.id} className="remark-row-item">
+              <article
+                key={ann.id}
+                className="remark-row-item is-clickable-row"
+                onClick={() => onOpenAnnotation(ann)}
+              >
                 <div className="remark-row-pin">
                   <span className={`pin-pill status-${ann.status}`}>#{ann.pinNumber}</span>
                 </div>
 
                 <div className="remark-row-main">
                   <div className="remark-row-meta">
-                    <span className="sheet-tag mono-text">
-                      {doc ? doc.sheetCode : 'PDF'} ({t.pageOf} {ann.pageNumber})
-                    </span>
+                    {isProjectNote ? (
+                      <span className="project-note-tag">
+                        <StickyNote size={12} />
+                        <span>{t.projectNoteTag}</span>
+                      </span>
+                    ) : (
+                      <span className="sheet-tag mono-text">
+                        {doc ? doc.sheetCode : 'PDF'} ({t.pageOf} {ann.pageNumber})
+                      </span>
+                    )}
                     {ann.category && <span className="category-tag">{ann.category}</span>}
                     <span className="mono-text muted-time">
                       {new Date(ann.createdAt).toLocaleString(locale)}
@@ -192,14 +246,20 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
                   )}
                 </div>
 
-                <div className="remark-row-action">
-                  <button
-                    type="button"
-                    className="btn-locate-pin"
-                    onClick={() => onLocateAnnotation(ann)}
-                  >
-                    <LocateFixed size={15} />
-                    <span>{t.jumpToPin}</span>
+                <div
+                  className="remark-row-action"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (isProjectNote) {
+                      onOpenAnnotation(ann);
+                    } else {
+                      onLocateAnnotation(ann);
+                    }
+                  }}
+                >
+                  <button type="button" className="btn-locate-pin">
+                    {isProjectNote ? <FileText size={15} /> : <LocateFixed size={15} />}
+                    <span>{isProjectNote ? t.openNoteCardBtn : t.jumpToPin}</span>
                   </button>
                 </div>
               </article>

@@ -431,7 +431,9 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
         <div className="sheet-pin-header">
           <span className={`pin-pill status-${status}`}>#{annotation.pinNumber}</span>
           <span>
-            {t.pinLabel} — {t.pageOf} {annotation.pageNumber}
+            {annotation.documentId
+              ? `${t.pinLabel} — ${t.pageOf} ${annotation.pageNumber}`
+              : t.projectNoteTitle}
           </span>
         </div>
       }

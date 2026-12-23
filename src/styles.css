@@ -337,6 +337,32 @@ button {
   gap: 6px;
 }
 
+.project-primary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-project-note {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: var(--ink-slate);
+  color: var(--surface-white);
+  border: none;
+  border-radius: 6px;
+  padding: 9px 15px;
+  font-size: 14px;
+  font-weight: 600;
+  min-block-size: 42px;
+}
+
+.btn-project-note:hover:not(:disabled) {
+  background: #22354B;
+}
+
 .btn-primary-upload {
   display: inline-flex;
   align-items: center;
@@ -801,7 +827,15 @@ button {
   gap: 8px;
 }
 
+.remarks-top-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .global-search-input-wrap {
+  flex: 1 1 0;
+  min-inline-size: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -886,6 +920,15 @@ button {
   font-size: 12px;
 }
 
+.remark-row-item.is-clickable-row {
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.remark-row-item.is-clickable-row:hover {
+  background-color: #F4F7FA;
+}
+
 .sheet-tag {
   background: #EDF3FC;
   color: var(--accent-cobalt);
@@ -893,6 +936,19 @@ button {
   padding: 1px 6px;
   border-radius: 4px;
   font-weight: 600;
+}
+
+.project-note-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #FFF3EB;
+  color: #B84700;
+  border: 1px solid #F6C8A8;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-weight: 600;
+  font-size: 12px;
 }
 
 .category-tag {
@@ -1893,11 +1949,25 @@ dialog.dialog-bottom-sheet {
     font-size: 12px;
   }
 
+  .project-primary-actions {
+    inline-size: 100%;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .btn-project-note {
+    min-block-size: 38px;
+    padding: 8px 11px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
   .btn-primary-upload {
     inline-size: 100%;
     min-block-size: 38px;
-    padding: 8px 12px;
-    font-size: 13.5px;
+    padding: 8px 10px;
+    font-size: 13px;
   }
 
   .register-tabs {
