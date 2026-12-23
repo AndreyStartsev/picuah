@@ -88,6 +88,7 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
 
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
+  const audioInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
 
   const stopAudioRecorder = (discard: boolean) => {
@@ -173,6 +174,8 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
     (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
+  const isAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+
   const applySuggestion = (suggestionText: string) => {
     setText(suggestionText);
     setShowSuggestions(false);
@@ -222,19 +225,33 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
 
     for (const file of Array.from(files)) {
       let type: MediaType = forcedType || 'photo';
+      const ext = (
+        file.name.split('.').pop() ||
+        (type === 'photo' ? 'jpg' : type === 'audio' ? 'm4a' : 'webm')
+      ).toLowerCase();
       if (!forcedType) {
         if (file.type.startsWith('video/')) type = 'video';
-        else if (file.type.startsWith('audio/')) type = 'audio';
-        else type = 'photo';
+        else if (
+          file.type.startsWith('audio/') ||
+          ['m4a', 'mp3', 'ogg', 'opus', 'wav', 'aac', 'amr', '3gp'].includes(ext)
+        ) {
+          type = 'audio';
+        } else {
+          type = 'photo';
+        }
       }
-      const ext = file.name.split('.').pop() || (type === 'photo' ? 'jpg' : 'webm');
       await saveAttachmentBlob(file, type, ext);
     }
     e.target.value = '';
   };
 
-  // Voice memo recording via MediaRecorder
+  // Voice memo recording: launches native Android Sound Recorder directly on Android, or MediaRecorder elsewhere
   const toggleAudioRecording = async () => {
+    if (isAndroid && !isRecordingAudio) {
+      audioInputRef.current?.click();
+      return;
+    }
+
     if (isRecordingAudio) {
       stopAudioRecorder(false);
       return;
@@ -539,6 +556,14 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
             capture="environment"
             hidden
             onChange={(e) => handleFileInput(e, 'video')}
+          />
+          <input
+            ref={audioInputRef}
+            type="file"
+            accept="audio/*"
+            capture
+            hidden
+            onChange={(e) => handleFileInput(e, 'audio')}
           />
           <input
             ref={galleryInputRef}

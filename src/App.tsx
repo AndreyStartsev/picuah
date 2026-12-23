@@ -75,11 +75,12 @@ export const App: React.FC = () => {
   const pdfUploadInputRef = useRef<HTMLInputElement | null>(null);
   const quickMobilePhotoRef = useRef<HTMLInputElement | null>(null);
   const quickMobileVideoRef = useRef<HTMLInputElement | null>(null);
+  const quickMobileAudioRef = useRef<HTMLInputElement | null>(null);
   const pendingMobilePinCoordsRef = useRef<{
     pageNumber: number;
     xPercent: number;
     yPercent: number;
-    type: 'photo' | 'video';
+    type: 'photo' | 'video' | 'audio';
   } | null>(null);
 
   const t = translations[lang];
@@ -304,9 +305,25 @@ export const App: React.FC = () => {
     (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
+  const isAndroidDevice = () =>
+    typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+
+  const inferMediaMime = (file: File, mediaType: 'photo' | 'video' | 'audio', ext: string) => {
+    if (file.type) return file.type;
+    if (mediaType === 'photo') return 'image/jpeg';
+    if (mediaType === 'video') return 'video/mp4';
+    const cleanExt = ext.toLowerCase();
+    if (cleanExt === 'mp3') return 'audio/mpeg';
+    if (cleanExt === 'ogg' || cleanExt === 'opus') return 'audio/ogg';
+    if (cleanExt === 'wav') return 'audio/wav';
+    if (cleanExt === 'aac') return 'audio/aac';
+    if (cleanExt === '3gp' || cleanExt === '3gpp') return 'audio/3gpp';
+    return 'audio/mp4';
+  };
+
   const handleQuickMobileMediaPicked = async (
     e: React.ChangeEvent<HTMLInputElement>,
-    mediaType: 'photo' | 'video'
+    mediaType: 'photo' | 'video' | 'audio'
   ) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -335,14 +352,15 @@ export const App: React.FC = () => {
       syncState: 'pending'
     };
 
-    const ext = file.name.split('.').pop() || (mediaType === 'photo' ? 'jpg' : 'mp4');
+    const fallbackExt = mediaType === 'photo' ? 'jpg' : mediaType === 'video' ? 'mp4' : 'm4a';
+    const ext = file.name.split('.').pop() || fallbackExt;
     const mediaItem: MediaAttachment = {
       id: generateId('med'),
       annotationId: annId,
       documentId: activeDocument.id,
       projectId: activeProject.id,
       type: mediaType,
-      mimeType: file.type || (mediaType === 'photo' ? 'image/jpeg' : 'video/mp4'),
+      mimeType: inferMediaMime(file, mediaType, ext),
       blob: file,
       fileName: `Pin${pinNumber}_${mediaType}_${now}.${ext}`,
       createdAt: now,
@@ -365,13 +383,18 @@ export const App: React.FC = () => {
   ) => {
     if (!activeProject || !activeDocument) return;
 
-    // iOS Safari requirement: trigger native camera <input> synchronously inside user click stack before any await
-    if ((action === 'photo' || action === 'video') && isMobileDevice()) {
+    // Native mobile camera for photo/video, plus native Android system voice recorder for audio
+    if (
+      ((action === 'photo' || action === 'video') && isMobileDevice()) ||
+      (action === 'audio' && isAndroidDevice())
+    ) {
       pendingMobilePinCoordsRef.current = { pageNumber, xPercent, yPercent, type: action };
       if (action === 'photo') {
         quickMobilePhotoRef.current?.click();
-      } else {
+      } else if (action === 'video') {
         quickMobileVideoRef.current?.click();
+      } else {
+        quickMobileAudioRef.current?.click();
       }
       return;
     }
@@ -585,6 +608,14 @@ export const App: React.FC = () => {
         capture="environment"
         hidden
         onChange={(e) => handleQuickMobileMediaPicked(e, 'video')}
+      />
+      <input
+        ref={quickMobileAudioRef}
+        type="file"
+        accept="audio/*"
+        capture
+        hidden
+        onChange={(e) => handleQuickMobileMediaPicked(e, 'audio')}
       />
 
       {/* Main Content Area: Full-Bleed Blueprint Viewer OR Project Drawing Register & Remarks Log */}
