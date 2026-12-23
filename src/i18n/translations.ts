@@ -117,6 +117,15 @@ export interface TranslationDictionary {
   noteLocationLabel: string;
   noteLocationNone: string;
   configureLocationsLink: string;
+  uploadLocationsFileBtn: string;
+  downloadLocationsTemplateBtn: string;
+  exportLocationsCsvBtn: string;
+  locationsFormatHelpTitle: string;
+  locationsFilterPlaceholder: string;
+  locationsTagAll: string;
+  selectFilteredLocations: string;
+  clearFilteredLocations: string;
+  locationsImportedToast: string;
   statuses: Record<AnnotationStatus, string>;
 }
 
@@ -230,14 +239,23 @@ export const translations: Record<Language, TranslationDictionary> = {
     locationsBtn: 'Локации',
     locationsModalTitle: 'Локации для обследования',
     locationsModalHint: 'Подготовьте общий список локаций и отметьте галочками те, которые проверяются в текущем обследовании — они будут доступны в выпадающем списке при создании заметки с главной страницы.',
-    addLocationPlaceholder: 'Новая локация (или несколько через ; / с новой строки)',
+    addLocationPlaceholder: 'Локация (можно с тегами: Лифтовой холл | Корп. А | Эт. 3 | #МОП)',
     addLocationBtn: 'Добавить',
-    noLocationsYet: 'Список локаций пуст. Добавьте этажи, секции или помещения выше.',
+    noLocationsYet: 'Список локаций пуст. Добавьте вручную или загрузите готовый файл (.csv, .txt, .json).',
     selectAllLocations: 'Отметить все',
     clearAllLocations: 'Снять все',
     noteLocationLabel: 'Локация',
     noteLocationNone: '— Выберите локацию —',
     configureLocationsLink: 'Настроить список локаций',
+    uploadLocationsFileBtn: 'Загрузить из файла',
+    downloadLocationsTemplateBtn: 'Шаблон CSV',
+    exportLocationsCsvBtn: 'Выгрузить CSV',
+    locationsFormatHelpTitle: 'Формат файла и поддерживаемые теги',
+    locationsFilterPlaceholder: 'Фильтр по названию, этажу, тегу...',
+    locationsTagAll: 'Все',
+    selectFilteredLocations: 'Отметить найденные',
+    clearFilteredLocations: 'Снять с найденных',
+    locationsImportedToast: 'Загружено локаций',
     statuses: {
       open: 'Замечание открыто',
       in_progress: 'В устранении',
@@ -353,14 +371,23 @@ export const translations: Record<Language, TranslationDictionary> = {
     locationsBtn: 'מיקומים',
     locationsModalTitle: 'מיקומים לבדיקה בפרויקט',
     locationsModalHint: 'הכן רשימת מיקומים וסמן ב-V את המיקומים שייבדקו בסיור הנוכחי — הם יופיעו ברשימה הנפתחת בעת יצירת הערת פרויקט.',
-    addLocationPlaceholder: 'מיקום חדש (או מספר מיקומים מופרדים ב-;)',
+    addLocationPlaceholder: 'מיקום (אפשר עם תגיות: לובי מעליות | מגדל א | קומה 3 | #ציבורי)',
     addLocationBtn: 'הוסף',
-    noLocationsYet: 'רשימת המיקומים ריקה. הוסף קומות, אגפים או חדרים למעלה.',
+    noLocationsYet: 'רשימת המיקומים ריקה. הוסף ידנית או טען מקובץ (.csv, .txt, .json).',
     selectAllLocations: 'סמן הכל',
     clearAllLocations: 'נקה הכל',
     noteLocationLabel: 'מיקום',
     noteLocationNone: '— בחר מיקום —',
     configureLocationsLink: 'ערוך רשימת מיקומים',
+    uploadLocationsFileBtn: 'טען מקובץ',
+    downloadLocationsTemplateBtn: 'תבנית CSV',
+    exportLocationsCsvBtn: 'ייצוא CSV',
+    locationsFormatHelpTitle: 'מבנה הקובץ ותגיות נתמכות',
+    locationsFilterPlaceholder: 'סינון לפי שם, קומה, תגית...',
+    locationsTagAll: 'הכל',
+    selectFilteredLocations: 'סמן מסוננים',
+    clearFilteredLocations: 'נקה מסוננים',
+    locationsImportedToast: 'נטענו מיקומים',
     statuses: {
       open: 'פתוח לטיפול',
       in_progress: 'בביצוע תיקון',
@@ -476,14 +503,23 @@ export const translations: Record<Language, TranslationDictionary> = {
     locationsBtn: 'Locations',
     locationsModalTitle: 'Inspection locations',
     locationsModalHint: 'Prepare your location list and check the ones inspected on this visit — checked locations appear in the dropdown when creating a project note.',
-    addLocationPlaceholder: 'New location (or multiple separated by ;)',
+    addLocationPlaceholder: 'Location (optional tags: Lobby | Bldg A | Floor 3 | #MEP)',
     addLocationBtn: 'Add',
-    noLocationsYet: 'No locations yet. Add floors, zones, or rooms above.',
+    noLocationsYet: 'No locations yet. Add manually or upload a file (.csv, .txt, .json).',
     selectAllLocations: 'Check all',
     clearAllLocations: 'Uncheck all',
     noteLocationLabel: 'Location',
     noteLocationNone: '— Select location —',
     configureLocationsLink: 'Configure locations',
+    uploadLocationsFileBtn: 'Load from file',
+    downloadLocationsTemplateBtn: 'CSV template',
+    exportLocationsCsvBtn: 'Export CSV',
+    locationsFormatHelpTitle: 'File format & supported tags',
+    locationsFilterPlaceholder: 'Filter by name, floor, tag...',
+    locationsTagAll: 'All',
+    selectFilteredLocations: 'Check shown',
+    clearFilteredLocations: 'Uncheck shown',
+    locationsImportedToast: 'Locations imported',
     statuses: {
       open: 'Open issue',
       in_progress: 'In remediation',

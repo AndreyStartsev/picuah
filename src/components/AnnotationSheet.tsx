@@ -18,10 +18,15 @@ import {
   AnnotationCategory,
   AnnotationStatus,
   Language,
+  LocationItem,
   MediaAttachment,
   MediaType
 } from '../types';
 import { translations } from '../i18n/translations';
+import {
+  getLocationFullLabel,
+  getLocationGroupLabel
+} from '../services/locationParser';
 import {
   AutocompleteSuggestion,
   db,
@@ -34,6 +39,7 @@ import { ModalDialog } from './ModalDialog';
 interface AnnotationSheetProps {
   annotation: Annotation | null;
   projectCategory: AnnotationCategory;
+  allLocations: LocationItem[];
   checkedLocations: string[];
   onOpenLocationsConfig: () => void;
   mediaItems: MediaAttachment[];
@@ -58,6 +64,7 @@ const STATUSES: AnnotationStatus[] = ['open', 'in_progress', 'resolved'];
 export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
   annotation,
   projectCategory,
+  allLocations,
   checkedLocations,
   onOpenLocationsConfig,
   mediaItems,
@@ -403,10 +410,35 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
     }, 1000);
   };
 
-  const locationOptions =
-    noteLocation && !checkedLocations.includes(noteLocation)
-      ? [noteLocation, ...checkedLocations]
-      : checkedLocations;
+  const checkedSet = new Set(checkedLocations);
+  const groupedLocations = new Map<string, Array<{ value: string; label: string }>>();
+  const ungroupedLocations: Array<{ value: string; label: string }> = [];
+  const includedValues = new Set<string>();
+
+  for (const loc of allLocations) {
+    const full = getLocationFullLabel(loc);
+    if (!checkedSet.has(full) && !checkedSet.has(loc.name)) continue;
+    includedValues.add(full);
+    const grp = getLocationGroupLabel(loc);
+    if (grp) {
+      const list = groupedLocations.get(grp) || [];
+      list.push({ value: full, label: loc.name });
+      groupedLocations.set(grp, list);
+    } else {
+      ungroupedLocations.push({ value: full, label: loc.name });
+    }
+  }
+
+  for (const rawChecked of checkedLocations) {
+    if (!includedValues.has(rawChecked)) {
+      includedValues.add(rawChecked);
+      ungroupedLocations.push({ value: rawChecked, label: rawChecked });
+    }
+  }
+
+  if (noteLocation && !includedValues.has(noteLocation)) {
+    ungroupedLocations.unshift({ value: noteLocation, label: noteLocation });
+  }
 
   const handleSave = async () => {
     await onSaveAnnotation(
@@ -741,10 +773,19 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
             onChange={(e) => setNoteLocation(e.target.value)}
           >
             <option value="">{t.noteLocationNone}</option>
-            {locationOptions.map((locName) => (
-              <option key={locName} value={locName}>
-                {locName}
+            {ungroupedLocations.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
               </option>
+            ))}
+            {Array.from(groupedLocations.entries()).map(([grpLabel, opts]) => (
+              <optgroup key={grpLabel} label={grpLabel}>
+                {opts.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </div>

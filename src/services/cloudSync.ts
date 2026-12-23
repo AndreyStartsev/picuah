@@ -1,6 +1,7 @@
 import { jsPDF } from 'jspdf';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { db, generateId, normalizeRemark } from '../db/database';
+import { getLocationFullLabel } from './locationParser';
 import {
   Annotation,
   CloudProvider,
@@ -617,15 +618,19 @@ export async function importProjectPortableBundle(file: File): Promise<ImportedP
 
     if (Array.isArray(manifest.locations)) {
       const existingLocs = await db.locations.toArray();
-      const existingNames = new Set(existingLocs.map((l) => l.name.trim().toLowerCase()));
+      const existingKeys = new Set(existingLocs.map((l) => getLocationFullLabel(l).toLowerCase()));
       for (const loc of manifest.locations as LocationItem[]) {
         if (!loc.name || !loc.name.trim()) continue;
-        const key = loc.name.trim().toLowerCase();
-        if (!existingNames.has(key)) {
-          existingNames.add(key);
+        const key = getLocationFullLabel(loc).toLowerCase();
+        if (!existingKeys.has(key)) {
+          existingKeys.add(key);
           await db.locations.put({
             id: loc.id || generateId('loc'),
             name: loc.name.trim(),
+            building: loc.building,
+            floor: loc.floor,
+            zone: loc.zone,
+            tags: loc.tags,
             createdAt: loc.createdAt || Date.now()
           });
         }

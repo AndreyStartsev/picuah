@@ -9,7 +9,16 @@ export type CloudProvider = 'none' | 'gdrive' | 'onedrive';
 
 export interface LocationItem {
   id: string;
+  /** Short room/spot name, e.g. "Лифтовой холл" */
   name: string;
+  /** Optional building / block / section tag, e.g. "Корпус А" */
+  building?: string;
+  /** Optional floor / elevation tag, e.g. "Этаж 3" or "-2" */
+  floor?: string;
+  /** Optional functional zone tag, e.g. "МОП", "Техпомещение", "Квартира" */
+  zone?: string;
+  /** Arbitrary custom tags without '#', e.g. ["мокрая зона", "этап 1"] */
+  tags?: string[];
   createdAt: number;
 }
 

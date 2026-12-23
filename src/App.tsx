@@ -1232,6 +1232,7 @@ export const App: React.FC = () => {
       <AnnotationSheet
         annotation={selectedAnnotation}
         projectCategory={activeProject?.category || ''}
+        allLocations={allLocations}
         checkedLocations={activeProject?.checkedLocations || []}
         onOpenLocationsConfig={() => setIsLocationsOpen(true)}
         mediaItems={selectedAnnotationMedia}
@@ -1249,6 +1250,7 @@ export const App: React.FC = () => {
         allLocations={allLocations}
         checkedLocations={activeProject?.checkedLocations || []}
         onChangeCheckedLocations={handleCheckedLocationsChange}
+        onToast={showToast}
         lang={lang}
       />
 
