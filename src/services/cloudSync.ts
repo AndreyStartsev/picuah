@@ -5,6 +5,7 @@ import {
   Annotation,
   CloudProvider,
   CloudSettings,
+  LocationItem,
   MediaAttachment,
   PdfDocument,
   Project,
@@ -437,11 +438,12 @@ async function buildProjectZipBytes(projectId: string): Promise<{
   const project = await db.projects.get(projectId);
   if (!project) throw new Error('Project not found');
 
-  const [docs, annotations, mediaList, templates] = await Promise.all([
+  const [docs, annotations, mediaList, templates, locations] = await Promise.all([
     db.documents.where('projectId').equals(projectId).toArray(),
     db.annotations.where('projectId').equals(projectId).toArray(),
     db.media.where('projectId').equals(projectId).toArray(),
-    db.templates.toArray()
+    db.templates.toArray(),
+    db.locations.toArray()
   ]);
 
   const zipEntries: Zippable = {};
@@ -474,7 +476,8 @@ async function buildProjectZipBytes(projectId: string): Promise<{
     documents: documentsMeta,
     annotations,
     media: mediaMeta,
-    templates
+    templates,
+    locations
   };
 
   zipEntries['manifest.json'] = [strToU8(JSON.stringify(manifest, null, 2)), { level: 6 }];
@@ -608,6 +611,23 @@ export async function importProjectPortableBundle(file: File): Promise<ImportedP
         const existing = await db.templates.where('normalizedText').equals(norm).first();
         if (!existing) {
           await db.templates.put({ ...t, normalizedText: norm });
+        }
+      }
+    }
+
+    if (Array.isArray(manifest.locations)) {
+      const existingLocs = await db.locations.toArray();
+      const existingNames = new Set(existingLocs.map((l) => l.name.trim().toLowerCase()));
+      for (const loc of manifest.locations as LocationItem[]) {
+        if (!loc.name || !loc.name.trim()) continue;
+        const key = loc.name.trim().toLowerCase();
+        if (!existingNames.has(key)) {
+          existingNames.add(key);
+          await db.locations.put({
+            id: loc.id || generateId('loc'),
+            name: loc.name.trim(),
+            createdAt: loc.createdAt || Date.now()
+          });
         }
       }
     }

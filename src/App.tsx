@@ -14,6 +14,7 @@ import {
   FolderOpen,
   FolderPlus,
   ListChecks,
+  MapPin,
   QrCode,
   Search,
   Share2,
@@ -48,6 +49,7 @@ import { AnnotationSheet } from './components/AnnotationSheet';
 import { QuickCaptureOverlay, QuickCaptureSession } from './components/QuickCaptureOverlay';
 import { CloudSyncDialog } from './components/CloudSyncDialog';
 import { GlobalRemarksPanel } from './components/GlobalRemarksPanel';
+import { LocationsDialog } from './components/LocationsDialog';
 import { ModalDialog } from './components/ModalDialog';
 
 export const PERMANENT_APP_URL = 'https://andreystartsev.github.io/picuah/';
@@ -74,6 +76,7 @@ export const App: React.FC = () => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copiedUrl, setCopiedUrl] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [isLocationsOpen, setIsLocationsOpen] = useState<boolean>(false);
   const [isNewProjectOpen, setIsNewProjectOpen] = useState<boolean>(false);
   const [isUploadingPdf, setIsUploadingPdf] = useState<boolean>(false);
   const [isExportingReport, setIsExportingReport] = useState<boolean>(false);
@@ -200,6 +203,7 @@ export const App: React.FC = () => {
 
   // Live reactive IndexedDB queries
   const projects = useLiveQuery(() => db.projects.orderBy('updatedAt').reverse().toArray(), []) || [];
+  const allLocations = useLiveQuery(() => db.locations.orderBy('createdAt').toArray(), []) || [];
 
   const activeProject = useMemo(
     () => projects.find((p) => p.id === activeProjectId) || projects[0] || null,
@@ -366,6 +370,14 @@ export const App: React.FC = () => {
     if (!activeProject) return;
     await db.projects.update(activeProject.id, {
       category: nextCategory,
+      updatedAt: Date.now()
+    });
+  };
+
+  const handleCheckedLocationsChange = async (nextChecked: string[]) => {
+    if (!activeProject) return;
+    await db.projects.update(activeProject.id, {
+      checkedLocations: nextChecked,
       updatedAt: Date.now()
     });
   };
@@ -543,7 +555,12 @@ export const App: React.FC = () => {
 
   const handleSaveAnnotation = async (
     id: string,
-    patch: { text: string; status: AnnotationStatus; category: AnnotationCategory }
+    patch: {
+      text: string;
+      location?: string;
+      status: AnnotationStatus;
+      category: AnnotationCategory;
+    }
   ) => {
     if (unsavedProjectNoteIdRef.current === id) {
       unsavedProjectNoteIdRef.current = null;
@@ -568,7 +585,13 @@ export const App: React.FC = () => {
         db.annotations.get(draftId),
         db.media.where('annotationId').equals(draftId).count()
       ]);
-      if (ann && !ann.documentId && !ann.text.trim() && attachedCount === 0) {
+      if (
+        ann &&
+        !ann.documentId &&
+        !ann.text.trim() &&
+        !(ann.location || '').trim() &&
+        attachedCount === 0
+      ) {
         await db.annotations.delete(draftId);
         setSelectedAnnotationId(null);
       }
@@ -972,6 +995,19 @@ export const App: React.FC = () => {
                       aria-label={t.categoryLabel}
                     />
                   </label>
+                  <button
+                    type="button"
+                    className="btn-secondary-compact"
+                    onClick={() => setIsLocationsOpen(true)}
+                  >
+                    <MapPin size={14} />
+                    <span>
+                      {t.locationsBtn}
+                      {(activeProject.checkedLocations?.length || 0) > 0
+                        ? ` (${activeProject.checkedLocations!.length})`
+                        : ''}
+                    </span>
+                  </button>
                   <span className="mono-text">{t.offlineReady}</span>
                 </div>
               )}
@@ -1196,11 +1232,23 @@ export const App: React.FC = () => {
       <AnnotationSheet
         annotation={selectedAnnotation}
         projectCategory={activeProject?.category || ''}
+        checkedLocations={activeProject?.checkedLocations || []}
+        onOpenLocationsConfig={() => setIsLocationsOpen(true)}
         mediaItems={selectedAnnotationMedia}
         open={isAnnotationSheetOpen && selectedAnnotation !== null}
         onClose={handleCloseAnnotationSheet}
         onSaveAnnotation={handleSaveAnnotation}
         onDeleteAnnotation={handleDeleteAnnotation}
+        lang={lang}
+      />
+
+      {/* Inspection Locations Preset & Project Checklist Dialog */}
+      <LocationsDialog
+        open={isLocationsOpen}
+        onClose={() => setIsLocationsOpen(false)}
+        allLocations={allLocations}
+        checkedLocations={activeProject?.checkedLocations || []}
+        onChangeCheckedLocations={handleCheckedLocationsChange}
         lang={lang}
       />
 

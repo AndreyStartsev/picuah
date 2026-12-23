@@ -531,6 +531,11 @@ export async function exportProjectNotesSummaryReport(params: {
           <td>
             <span class="pin-badge st-${ann.status}">#${ann.pinNumber}</span>
             <div class="meta" style="margin-top:4px;">${escapeHtml(sourceLabel)}</div>
+            ${
+              !ann.documentId && ann.location
+                ? `<div class="meta" style="margin-top:2px;font-weight:600;color:#14202E;">📍 ${escapeHtml(ann.location)}</div>`
+                : ''
+            }
           </td>
           <td>
             <div style="font-family:monospace;font-size:11.5px;">${escapeHtml(

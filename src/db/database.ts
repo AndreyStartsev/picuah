@@ -3,6 +3,7 @@ import {
   Annotation,
   AnnotationCategory,
   CloudSettings,
+  LocationItem,
   MediaAttachment,
   PdfDocument,
   Project,
@@ -16,6 +17,7 @@ class PicuahDatabase extends Dexie {
   media!: EntityTable<MediaAttachment, 'id'>;
   templates!: EntityTable<RemarkTemplate, 'id'>;
   cloudSettings!: EntityTable<CloudSettings, 'id'>;
+  locations!: EntityTable<LocationItem, 'id'>;
 
   constructor() {
     super('PicuahFieldSupervisionDB');
@@ -26,6 +28,15 @@ class PicuahDatabase extends Dexie {
       media: 'id, annotationId, documentId, projectId, type, createdAt, syncState',
       templates: 'id, normalizedText, category, usageCount, lastUsedAt, isPinned',
       cloudSettings: 'id'
+    });
+    this.version(2).stores({
+      projects: 'id, updatedAt',
+      documents: 'id, projectId, uploadedAt, syncState',
+      annotations: 'id, projectId, documentId, pageNumber, status, category, createdAt, updatedAt, syncState',
+      media: 'id, annotationId, documentId, projectId, type, createdAt, syncState',
+      templates: 'id, normalizedText, category, usageCount, lastUsedAt, isPinned',
+      cloudSettings: 'id',
+      locations: 'id, name, createdAt'
     });
   }
 }

@@ -4,6 +4,7 @@ import {
   FileDown,
   FileText,
   LocateFixed,
+  MapPin,
   Mic,
   Plus,
   Search,
@@ -94,6 +95,7 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
           const haystack = [
             `#${ann.pinNumber}`,
             ann.text,
+            ann.location || '',
             doc?.name || '',
             doc?.sheetCode || t.projectNoteTag,
             ann.category || '',
@@ -216,6 +218,12 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
                     ) : (
                       <span className="sheet-tag mono-text">
                         {doc ? doc.sheetCode : 'PDF'} ({t.pageOf} {ann.pageNumber})
+                      </span>
+                    )}
+                    {isProjectNote && ann.location && (
+                      <span className="location-badge-tag">
+                        <MapPin size={12} />
+                        <span>{ann.location}</span>
                       </span>
                     )}
                     {ann.category && <span className="category-tag">{ann.category}</span>}

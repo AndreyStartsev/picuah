@@ -7,12 +7,20 @@ export type AnnotationCategory = string;
 export type SyncState = 'local' | 'pending' | 'synced';
 export type CloudProvider = 'none' | 'gdrive' | 'onedrive';
 
+export interface LocationItem {
+  id: string;
+  name: string;
+  createdAt: number;
+}
+
 export interface Project {
   id: string;
   name: string;
   code: string;
   location: string;
   category?: AnnotationCategory;
+  /** Names of pre-configured locations checked for the current inspection */
+  checkedLocations?: string[];
   createdAt: number;
   updatedAt: number;
   cloudProvider: CloudProvider;
@@ -60,6 +68,8 @@ export interface Annotation {
   xPercent: number;
   yPercent: number;
   text: string;
+  /** Text location selected from checked project locations (used only for project-page notes) */
+  location?: string;
   category: AnnotationCategory;
   status: AnnotationStatus;
   createdAt: number;

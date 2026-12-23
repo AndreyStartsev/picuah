@@ -106,6 +106,17 @@ export interface TranslationDictionary {
   addProjectNoteBtn: string;
   projectNoteTag: string;
   openNoteCardBtn: string;
+  locationsBtn: string;
+  locationsModalTitle: string;
+  locationsModalHint: string;
+  addLocationPlaceholder: string;
+  addLocationBtn: string;
+  noLocationsYet: string;
+  selectAllLocations: string;
+  clearAllLocations: string;
+  noteLocationLabel: string;
+  noteLocationNone: string;
+  configureLocationsLink: string;
   statuses: Record<AnnotationStatus, string>;
 }
 
@@ -216,6 +227,17 @@ export const translations: Record<Language, TranslationDictionary> = {
     addProjectNoteBtn: 'Заметка',
     projectNoteTag: 'Объект',
     openNoteCardBtn: 'Открыть',
+    locationsBtn: 'Локации',
+    locationsModalTitle: 'Локации для обследования',
+    locationsModalHint: 'Подготовьте общий список локаций и отметьте галочками те, которые проверяются в текущем обследовании — они будут доступны в выпадающем списке при создании заметки с главной страницы.',
+    addLocationPlaceholder: 'Новая локация (или несколько через ; / с новой строки)',
+    addLocationBtn: 'Добавить',
+    noLocationsYet: 'Список локаций пуст. Добавьте этажи, секции или помещения выше.',
+    selectAllLocations: 'Отметить все',
+    clearAllLocations: 'Снять все',
+    noteLocationLabel: 'Локация',
+    noteLocationNone: '— Выберите локацию —',
+    configureLocationsLink: 'Настроить список локаций',
     statuses: {
       open: 'Замечание открыто',
       in_progress: 'В устранении',
@@ -328,6 +350,17 @@ export const translations: Record<Language, TranslationDictionary> = {
     addProjectNoteBtn: 'הערה',
     projectNoteTag: 'פרויקט',
     openNoteCardBtn: 'פתח',
+    locationsBtn: 'מיקומים',
+    locationsModalTitle: 'מיקומים לבדיקה בפרויקט',
+    locationsModalHint: 'הכן רשימת מיקומים וסמן ב-V את המיקומים שייבדקו בסיור הנוכחי — הם יופיעו ברשימה הנפתחת בעת יצירת הערת פרויקט.',
+    addLocationPlaceholder: 'מיקום חדש (או מספר מיקומים מופרדים ב-;)',
+    addLocationBtn: 'הוסף',
+    noLocationsYet: 'רשימת המיקומים ריקה. הוסף קומות, אגפים או חדרים למעלה.',
+    selectAllLocations: 'סמן הכל',
+    clearAllLocations: 'נקה הכל',
+    noteLocationLabel: 'מיקום',
+    noteLocationNone: '— בחר מיקום —',
+    configureLocationsLink: 'ערוך רשימת מיקומים',
     statuses: {
       open: 'פתוח לטיפול',
       in_progress: 'בביצוע תיקון',
@@ -440,6 +473,17 @@ export const translations: Record<Language, TranslationDictionary> = {
     addProjectNoteBtn: 'Note',
     projectNoteTag: 'Project',
     openNoteCardBtn: 'Open',
+    locationsBtn: 'Locations',
+    locationsModalTitle: 'Inspection locations',
+    locationsModalHint: 'Prepare your location list and check the ones inspected on this visit — checked locations appear in the dropdown when creating a project note.',
+    addLocationPlaceholder: 'New location (or multiple separated by ;)',
+    addLocationBtn: 'Add',
+    noLocationsYet: 'No locations yet. Add floors, zones, or rooms above.',
+    selectAllLocations: 'Check all',
+    clearAllLocations: 'Uncheck all',
+    noteLocationLabel: 'Location',
+    noteLocationNone: '— Select location —',
+    configureLocationsLink: 'Configure locations',
     statuses: {
       open: 'Open issue',
       in_progress: 'In remediation',

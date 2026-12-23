@@ -4,7 +4,9 @@ import {
   Check,
   Clock,
   ImagePlus,
+  MapPin,
   Mic,
+  Settings2,
   Sparkles,
   Square,
   Star,
@@ -32,6 +34,8 @@ import { ModalDialog } from './ModalDialog';
 interface AnnotationSheetProps {
   annotation: Annotation | null;
   projectCategory: AnnotationCategory;
+  checkedLocations: string[];
+  onOpenLocationsConfig: () => void;
   mediaItems: MediaAttachment[];
   open: boolean;
   onClose: () => void;
@@ -39,6 +43,7 @@ interface AnnotationSheetProps {
     id: string,
     patch: {
       text: string;
+      location?: string;
       status: AnnotationStatus;
       category: AnnotationCategory;
     },
@@ -53,6 +58,8 @@ const STATUSES: AnnotationStatus[] = ['open', 'in_progress', 'resolved'];
 export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
   annotation,
   projectCategory,
+  checkedLocations,
+  onOpenLocationsConfig,
   mediaItems,
   open,
   onClose,
@@ -64,6 +71,7 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
   const locale = lang === 'he' ? 'he-IL' : lang === 'ru' ? 'ru-RU' : 'en-GB';
 
   const [text, setText] = useState<string>('');
+  const [noteLocation, setNoteLocation] = useState<string>('');
   const [status, setStatus] = useState<AnnotationStatus>('open');
   const [pinAsTemplate, setPinAsTemplate] = useState<boolean>(false);
   const [suggestions, setSuggestions] = useState<AutocompleteSuggestion[]>([]);
@@ -122,6 +130,7 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
   useEffect(() => {
     if (!annotation) return;
     setText(annotation.text);
+    setNoteLocation(annotation.location || '');
     setStatus(annotation.status);
     setPinAsTemplate(false);
     setShowSuggestions(false);
@@ -394,11 +403,22 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
     }, 1000);
   };
 
+  const isProjectPageNote = !annotation.documentId;
+
+  const locationOptions = useMemo(() => {
+    const list = [...checkedLocations];
+    if (noteLocation && !list.includes(noteLocation)) {
+      list.unshift(noteLocation);
+    }
+    return list;
+  }, [checkedLocations, noteLocation]);
+
   const handleSave = async () => {
     await onSaveAnnotation(
       annotation.id,
       {
         text: text.trim(),
+        ...(isProjectPageNote ? { location: noteLocation.trim() } : {}),
         status,
         category: projectCategory
       },
@@ -468,6 +488,41 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
             ))}
           </div>
         </div>
+
+        {/* Location Dropdown — shown ONLY for notes created from the main project page (not on PDF plans) */}
+        {isProjectPageNote && (
+          <div className="field-group">
+            <div className="field-label-row">
+              <label className="field-label" htmlFor="ann-note-location">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <MapPin size={13} />
+                  <span>{t.noteLocationLabel}</span>
+                </span>
+              </label>
+              <button
+                type="button"
+                className="template-star-btn"
+                onClick={onOpenLocationsConfig}
+              >
+                <Settings2 size={12} />
+                <span>{t.configureLocationsLink}</span>
+              </button>
+            </div>
+            <select
+              id="ann-note-location"
+              className="field-select"
+              value={noteLocation}
+              onChange={(e) => setNoteLocation(e.target.value)}
+            >
+              <option value="">{t.noteLocationNone}</option>
+              {locationOptions.map((locName) => (
+                <option key={locName} value={locName}>
+                  {locName}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {/* Remark Textarea with Smart Autocomplete from Existing & Standard Remarks */}
         <div className="field-group autocomplete-container">
