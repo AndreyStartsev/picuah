@@ -1,0 +1,397 @@
+import { AnnotationCategory, AnnotationStatus, Language } from '../types';
+
+export interface TranslationDictionary {
+  appTitle: string;
+  appSubtitle: string;
+  projects: string;
+  newProject: string;
+  projectName: string;
+  projectCode: string;
+  projectLocation: string;
+  createProject: string;
+  cancel: string;
+  save: string;
+  delete: string;
+  close: string;
+  uploadPdf: string;
+  uploadingPdf: string;
+  drawingsRegister: string;
+  noDrawingsYet: string;
+  noDrawingsHint: string;
+  pages: string;
+  pageOf: string;
+  pinsCount: string;
+  openPins: string;
+  allRemarks: string;
+  searchPlaceholder: string;
+  searchInDrawing: string;
+  addPinMode: string;
+  addPinActiveHint: string;
+  tapDrawingToPlace: string;
+  pinLabel: string;
+  createdLabel: string;
+  updatedLabel: string;
+  statusLabel: string;
+  categoryLabel: string;
+  remarkTextLabel: string;
+  remarkPlaceholder: string;
+  autocompleteTitle: string;
+  saveAsTemplate: string;
+  templatePinned: string;
+  usageCountShort: string;
+  mediaSection: string;
+  takePhoto: string;
+  recordVideo: string;
+  recordAudio: string;
+  stopRecording: string;
+  uploadMedia: string;
+  recordingInProgress: string;
+  noMediaYet: string;
+  exportReport: string;
+  generatingReport: string;
+  cloudSync: string;
+  syncNow: string;
+  syncing: string;
+  offlineReady: string;
+  onlineStatus: string;
+  offlineStatus: string;
+  backToDrawings: string;
+  zoomIn: string;
+  zoomOut: string;
+  resetZoom: string;
+  filterAll: string;
+  withMediaOnly: string;
+  noMatchingRemarks: string;
+  jumpToPin: string;
+  deleteConfirmPin: string;
+  deleteConfirmDoc: string;
+  cloudModalTitle: string;
+  cloudModalDesc: string;
+  googleDriveTitle: string;
+  oneDriveTitle: string;
+  clientIdLabel: string;
+  tenantIdLabel: string;
+  connectAccount: string;
+  connectedAs: string;
+  disconnect: string;
+  syncSuccess: string;
+  exportBackupJson: string;
+  importBackupJson: string;
+  shareViaSystem: string;
+  cloudSetupHintGDrive: string;
+  cloudSetupHintOneDrive: string;
+  lastSynced: string;
+  neverSynced: string;
+  demoDrawingBadge: string;
+  categoryPlaceholder: string;
+  quickNote: string;
+  quickCard: string;
+  quickNotePlaceholder: string;
+  quickSavedToast: string;
+  mobileQrBtn: string;
+  mobileQrTitle: string;
+  mobileQrHint: string;
+  copyLink: string;
+  linkCopied: string;
+  statuses: Record<AnnotationStatus, string>;
+}
+
+export const translations: Record<Language, TranslationDictionary> = {
+  ru: {
+    appTitle: 'Picuah',
+    appSubtitle: 'Строительный контроль на объекте',
+    projects: 'Объекты',
+    newProject: 'Новый объект',
+    projectName: 'Название объекта',
+    projectCode: 'Шифр проекта',
+    projectLocation: 'Адрес / площадка',
+    createProject: 'Создать объект',
+    cancel: 'Отмена',
+    save: 'Сохранить отметку',
+    delete: 'Удалить',
+    close: 'Закрыть',
+    uploadPdf: 'Загрузить чертёж PDF',
+    uploadingPdf: 'Обработка PDF...',
+    drawingsRegister: 'Ведомость чертежей',
+    noDrawingsYet: 'Чертежи ещё не загружены',
+    noDrawingsHint: 'Загрузите PDF-план этажа, опалубочный или арматурный чертёж для расстановки отметок на площадке.',
+    pages: 'л.',
+    pageOf: 'Лист',
+    pinsCount: 'отметок',
+    openPins: 'открыто',
+    allRemarks: 'Реестр отметок',
+    searchPlaceholder: 'Поиск по всем отметкам, тексту, шифру листа...',
+    searchInDrawing: 'Фильтр отметок на чертеже...',
+    addPinMode: 'Поставить отметку',
+    addPinActiveHint: 'Коснитесь точки на чертеже',
+    tapDrawingToPlace: 'Нажмите в нужное место плана (или удерживайте палец на чертеже), чтобы поставить отметку',
+    pinLabel: 'Отметка',
+    createdLabel: 'Создано',
+    updatedLabel: 'Изменено',
+    statusLabel: 'Статус',
+    categoryLabel: 'Раздел контроля',
+    remarkTextLabel: 'Содержание замечания',
+    remarkPlaceholder: 'Начните вводить текст — появятся варианты из типовых и прошлых отметок...',
+    autocompleteTitle: 'Подходящие формулировки из базы отметок',
+    saveAsTemplate: 'В типовые',
+    templatePinned: 'Типовая ★',
+    usageCountShort: 'исп.',
+    mediaSection: 'Фото, видео и голосовые записи',
+    takePhoto: 'Фото',
+    recordVideo: 'Видео',
+    recordAudio: 'Аудио',
+    stopRecording: 'Стоп',
+    uploadMedia: 'Из галереи',
+    recordingInProgress: 'Идёт запись...',
+    noMediaYet: 'Прикрепите фото дефекта, видео или запишите голосовой комментарий',
+    exportReport: 'Отчёт PDF',
+    generatingReport: 'Сборка PDF...',
+    cloudSync: 'Облако',
+    syncNow: 'Синхронизировать',
+    syncing: 'Синхронизация...',
+    offlineReady: 'Доступно офлайн',
+    onlineStatus: 'В сети',
+    offlineStatus: 'Офлайн-режим',
+    backToDrawings: 'К чертежам',
+    zoomIn: 'Приблизить',
+    zoomOut: 'Отдалить',
+    resetZoom: 'По экрану',
+    filterAll: 'Все статусы',
+    withMediaOnly: 'С фото/видео/аудио',
+    noMatchingRemarks: 'Отметки по заданному запросу не найдены',
+    jumpToPin: 'Показать на плане',
+    deleteConfirmPin: 'Удалить эту отметку и прикреплённые медиафайлы?',
+    deleteConfirmDoc: 'Удалить чертёж со всеми его отметками?',
+    cloudModalTitle: 'Облачная синхронизация (Google Drive и Microsoft OneDrive)',
+    cloudModalDesc: 'Все чертежи, отметки и медиа всегда сохраняются локально на устройстве (IndexedDB) для работы без связи и синхронизируются с выбранным облаком.',
+    googleDriveTitle: 'Google Drive',
+    oneDriveTitle: 'Microsoft OneDrive / SharePoint',
+    clientIdLabel: 'OAuth Client ID приложения',
+    tenantIdLabel: 'Tenant ID (или common)',
+    connectAccount: 'Подключить аккаунт',
+    connectedAs: 'Подключено',
+    disconnect: 'Отключить',
+    syncSuccess: 'Данные и медиа успешно синхронизированы с облаком',
+    exportBackupJson: 'Скачать пакет проекта (.json)',
+    importBackupJson: 'Импортировать пакет (.json)',
+    shareViaSystem: 'Отправить через OneDrive / Drive / WhatsApp',
+    cloudSetupHintGDrive: 'Укажите Web OAuth Client ID из Google Cloud Console (Drive API scope: drive.file).',
+    cloudSetupHintOneDrive: 'Укажите Application (client) ID из Microsoft Entra / Azure Portal (SPA redirect на текущий адрес, права Files.ReadWrite).',
+    lastSynced: 'Последняя синхронизация',
+    neverSynced: 'Только локально на устройстве',
+    demoDrawingBadge: 'Демо-план',
+    categoryPlaceholder: 'Например: ОВ/ВК, Спринклеры, Конструктив...',
+    quickNote: 'Заметка',
+    quickCard: 'Карточка',
+    quickNotePlaceholder: 'Введите текст заметки...',
+    quickSavedToast: 'Сохранено в отметку',
+    mobileQrBtn: 'Телефон',
+    mobileQrTitle: 'Открыть Picuah на iPhone / Android',
+    mobileQrHint: 'Наведите камеру телефона на QR-код. На iPhone в Safari нажмите «Поделиться → На экран Домой», чтобы установить приложение с постоянным офлайн-хранилищем.',
+    copyLink: 'Копировать ссылку',
+    linkCopied: 'Ссылка скопирована',
+    statuses: {
+      open: 'Замечание открыто',
+      in_progress: 'В устранении',
+      resolved: 'Устранено'
+    }
+  },
+  he: {
+    appTitle: 'Picuah',
+    appSubtitle: 'פיקוח עליון ובקרת איכות באתר',
+    projects: 'פרויקטים',
+    newProject: 'פרויקט חדש',
+    projectName: 'שם הפרויקט',
+    projectCode: 'מספר פרויקט',
+    projectLocation: 'כתובת / אתר',
+    createProject: 'צור פרויקט',
+    cancel: 'ביטול',
+    save: 'שמור הערה',
+    delete: 'מחק',
+    close: 'סגור',
+    uploadPdf: 'העלאת תוכנית PDF',
+    uploadingPdf: 'מעבד PDF...',
+    drawingsRegister: 'רשימת תוכניות',
+    noDrawingsYet: 'טרם הועלו תוכניות',
+    noDrawingsHint: 'העלה תוכנית קונסטרוקציה, תפסנות או אדריכלות (PDF) לסימון הערות בשטח.',
+    pages: 'עמ׳',
+    pageOf: 'גיליון',
+    pinsCount: 'הערות',
+    openPins: 'פתוחות',
+    allRemarks: 'יומן הערות וליקויים',
+    searchPlaceholder: 'חיפוש בכל ההערות, טקסט, מספר תוכנית...',
+    searchInDrawing: 'סינון הערות בתוכנית...',
+    addPinMode: 'הוסף סימון',
+    addPinActiveHint: 'גע בנקודה בתוכנית',
+    tapDrawingToPlace: 'לחץ על המיקום המדויק בתוכנית (או לחיצה ארוכה) להוספת סימון פיקוח',
+    pinLabel: 'סימון',
+    createdLabel: 'נוצר',
+    updatedLabel: 'עודכן',
+    statusLabel: 'סטטוס',
+    categoryLabel: 'תחום בקרה',
+    remarkTextLabel: 'פירוט ההערה / הליקוי',
+    remarkPlaceholder: 'התחל להקליד — יוצגו הצעות מהערות קודמות ותקניות...',
+    autocompleteTitle: 'השלמה אוטומטית ממאגר ההערות',
+    saveAsTemplate: 'שמור כתקנית',
+    templatePinned: 'תקנית ★',
+    usageCountShort: 'שימושים',
+    mediaSection: 'תיעוד תמונות, וידאו והקלטות קול',
+    takePhoto: 'צילום',
+    recordVideo: 'וידאו',
+    recordAudio: 'הקלטה',
+    stopRecording: 'עצור',
+    uploadMedia: 'מהגלריה',
+    recordingInProgress: 'מקליט כעת...',
+    noMediaYet: 'צרף תמונה מהשטח, סרטון קצר או הקלטה קולית',
+    exportReport: 'דו"ח PDF',
+    generatingReport: 'מפיק דו"ח...',
+    cloudSync: 'ענן',
+    syncNow: 'סנכרן כעת',
+    syncing: 'מסנכרן...',
+    offlineReady: 'זמין אופליין',
+    onlineStatus: 'מקוון',
+    offlineStatus: 'מצב אופליין',
+    backToDrawings: 'לתוכניות',
+    zoomIn: 'הגדל',
+    zoomOut: 'הקטן',
+    resetZoom: 'התאם למסך',
+    filterAll: 'כל הסטטוסים',
+    withMediaOnly: 'עם מדיה בלבד',
+    noMatchingRemarks: 'לא נמצאו הערות התואמות לחיפוש',
+    jumpToPin: 'הצג בתוכנית',
+    deleteConfirmPin: 'האם למחוק סימון זה ואת קבצי המדיה שלו?',
+    deleteConfirmDoc: 'האם למחוק את התוכנית וכל ההערות שבה?',
+    cloudModalTitle: 'סנכרון ענן (Google Drive ו-Microsoft OneDrive)',
+    cloudModalDesc: 'כל התוכניות והתיעוד נשמרים מקומית במכשיר לעבודה ללא קליטה ומסתנכרנים לענן הנבחר.',
+    googleDriveTitle: 'Google Drive',
+    oneDriveTitle: 'Microsoft OneDrive / SharePoint',
+    clientIdLabel: 'מזהה אפליקציה (OAuth Client ID)',
+    tenantIdLabel: 'Tenant ID (או common)',
+    connectAccount: 'חבר חשבון',
+    connectedAs: 'מחובר',
+    disconnect: 'נתק',
+    syncSuccess: 'הנתונים והמדיה סונכרנו בהצלחה לענן',
+    exportBackupJson: 'ייצוא חבילת פרויקט (.json)',
+    importBackupJson: 'ייבוא חבילה (.json)',
+    shareViaSystem: 'שיתוף מהיר ל-OneDrive / Drive / WhatsApp',
+    cloudSetupHintGDrive: 'הזן OAuth Web Client ID מ-Google Cloud Console (הרשאת drive.file).',
+    cloudSetupHintOneDrive: 'הזן Application Client ID מ-Microsoft Entra (סוג SPA עם הרשאת Files.ReadWrite).',
+    lastSynced: 'סנכרון אחרון',
+    neverSynced: 'שמור מקומית במכשיר בלבד',
+    demoDrawingBadge: 'תוכנית לדוגמה',
+    categoryPlaceholder: 'לדוגמה: אינסטלציה, ספרינקלרים, קונסטרוקציה...',
+    quickNote: 'הערה',
+    quickCard: 'כרטיסייה',
+    quickNotePlaceholder: 'הקלד הערה מהירה...',
+    quickSavedToast: 'נשמר בסימון',
+    mobileQrBtn: 'נייד',
+    mobileQrTitle: 'פתיחת Picuah באייפון / אנדרואיד',
+    mobileQrHint: 'סרוק את קוד ה-QR במצלמת הטלפון. באייפון (Safari) לחץ על "שיתוף ← הוסף למסך הבית" להתקנת האפליקציה ושמירת הנתונים אופליין.',
+    copyLink: 'העתק קישור',
+    linkCopied: 'הקישור הועתק',
+    statuses: {
+      open: 'פתוח לטיפול',
+      in_progress: 'בביצוע תיקון',
+      resolved: 'תוקן ואושר'
+    }
+  },
+  en: {
+    appTitle: 'Picuah',
+    appSubtitle: 'Field Construction Supervision',
+    projects: 'Projects',
+    newProject: 'New project',
+    projectName: 'Project name',
+    projectCode: 'Project code',
+    projectLocation: 'Site location',
+    createProject: 'Create project',
+    cancel: 'Cancel',
+    save: 'Save remark',
+    delete: 'Delete',
+    close: 'Close',
+    uploadPdf: 'Upload PDF drawing',
+    uploadingPdf: 'Processing PDF...',
+    drawingsRegister: 'Drawing register',
+    noDrawingsYet: 'No PDF drawings uploaded',
+    noDrawingsHint: 'Upload a structural, formwork, rebar, or architectural PDF plan to place field pins.',
+    pages: 'sh.',
+    pageOf: 'Sheet',
+    pinsCount: 'pins',
+    openPins: 'open',
+    allRemarks: 'Remarks log',
+    searchPlaceholder: 'Search across all remarks, text, sheet code...',
+    searchInDrawing: 'Filter pins on sheet...',
+    addPinMode: 'Place pin',
+    addPinActiveHint: 'Tap spot on drawing',
+    tapDrawingToPlace: 'Tap the exact location on the drawing (or long-press anywhere) to drop an inspection pin',
+    pinLabel: 'Pin',
+    createdLabel: 'Created',
+    updatedLabel: 'Updated',
+    statusLabel: 'Status',
+    categoryLabel: 'Discipline',
+    remarkTextLabel: 'Inspection finding',
+    remarkPlaceholder: 'Start typing — matching standard & previous remarks will appear...',
+    autocompleteTitle: 'Suggested standard & past remarks',
+    saveAsTemplate: 'Pin template',
+    templatePinned: 'Standard ★',
+    usageCountShort: 'uses',
+    mediaSection: 'Photos, video & voice notes',
+    takePhoto: 'Photo',
+    recordVideo: 'Video',
+    recordAudio: 'Audio',
+    stopRecording: 'Stop',
+    uploadMedia: 'Gallery',
+    recordingInProgress: 'Recording...',
+    noMediaYet: 'Capture a site photo, short video, or voice memo',
+    exportReport: 'PDF report',
+    generatingReport: 'Building PDF...',
+    cloudSync: 'Cloud',
+    syncNow: 'Sync now',
+    syncing: 'Syncing...',
+    offlineReady: 'Offline ready',
+    onlineStatus: 'Online',
+    offlineStatus: 'Offline mode',
+    backToDrawings: 'Drawings',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    resetZoom: 'Fit sheet',
+    filterAll: 'All statuses',
+    withMediaOnly: 'With media only',
+    noMatchingRemarks: 'No remarks match the current search filter',
+    jumpToPin: 'Locate on plan',
+    deleteConfirmPin: 'Delete this pin and all attached media?',
+    deleteConfirmDoc: 'Delete this PDF drawing and all its pins?',
+    cloudModalTitle: 'Cloud Sync (Google Drive & Microsoft OneDrive)',
+    cloudModalDesc: 'All drawings, pins, and media are stored offline-first in IndexedDB and synced with your selected cloud drive.',
+    googleDriveTitle: 'Google Drive',
+    oneDriveTitle: 'Microsoft OneDrive / SharePoint',
+    clientIdLabel: 'OAuth Application Client ID',
+    tenantIdLabel: 'Tenant ID (or common)',
+    connectAccount: 'Connect account',
+    connectedAs: 'Connected',
+    disconnect: 'Disconnect',
+    syncSuccess: 'Project drawings, remarks, and media synced to cloud',
+    exportBackupJson: 'Export project bundle (.json)',
+    importBackupJson: 'Import bundle (.json)',
+    shareViaSystem: 'Share to OneDrive / Drive / WhatsApp',
+    cloudSetupHintGDrive: 'Enter your Google Cloud Web OAuth Client ID (with drive.file scope enabled).',
+    cloudSetupHintOneDrive: 'Enter your Microsoft Entra SPA Client ID (with Files.ReadWrite delegated permission).',
+    lastSynced: 'Last synced',
+    neverSynced: 'Stored locally on device',
+    demoDrawingBadge: 'Sample plan',
+    categoryPlaceholder: 'e.g. MEP, Sprinklers, Structural...',
+    quickNote: 'Note',
+    quickCard: 'Full card',
+    quickNotePlaceholder: 'Type quick note...',
+    quickSavedToast: 'Saved to pin',
+    mobileQrBtn: 'Mobile',
+    mobileQrTitle: 'Open Picuah on iPhone / Android',
+    mobileQrHint: 'Scan this QR code with your phone camera. On iPhone in Safari tap "Share → Add to Home Screen" for full offline storage.',
+    copyLink: 'Copy link',
+    linkCopied: 'Link copied',
+    statuses: {
+      open: 'Open issue',
+      in_progress: 'In remediation',
+      resolved: 'Resolved'
+    }
+  }
+};

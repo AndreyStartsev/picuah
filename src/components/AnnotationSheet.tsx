@@ -1,0 +1,708 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Camera,
+  Check,
+  Clock,
+  ImagePlus,
+  Mic,
+  Sparkles,
+  Square,
+  Star,
+  Trash2,
+  Video
+} from 'lucide-react';
+import {
+  Annotation,
+  AnnotationCategory,
+  AnnotationStatus,
+  Language,
+  MediaAttachment,
+  MediaType
+} from '../types';
+import { translations } from '../i18n/translations';
+import {
+  AutocompleteSuggestion,
+  db,
+  generateId,
+  recordRemarkIntoTemplates,
+  searchRemarkSuggestions
+} from '../db/database';
+import { ModalDialog } from './ModalDialog';
+
+interface AnnotationSheetProps {
+  annotation: Annotation | null;
+  projectCategory: AnnotationCategory;
+  mediaItems: MediaAttachment[];
+  open: boolean;
+  onClose: () => void;
+  onSaveAnnotation: (
+    id: string,
+    patch: {
+      text: string;
+      status: AnnotationStatus;
+      category: AnnotationCategory;
+    },
+    pinAsTemplate: boolean
+  ) => Promise<void>;
+  onDeleteAnnotation: (id: string) => Promise<void>;
+  lang: Language;
+}
+
+const STATUSES: AnnotationStatus[] = ['open', 'in_progress', 'resolved'];
+
+export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
+  annotation,
+  projectCategory,
+  mediaItems,
+  open,
+  onClose,
+  onSaveAnnotation,
+  onDeleteAnnotation,
+  lang
+}) => {
+  const t = translations[lang];
+  const locale = lang === 'he' ? 'he-IL' : lang === 'ru' ? 'ru-RU' : 'en-GB';
+
+  const [text, setText] = useState<string>('');
+  const [status, setStatus] = useState<AnnotationStatus>('open');
+  const [pinAsTemplate, setPinAsTemplate] = useState<boolean>(false);
+  const [suggestions, setSuggestions] = useState<AutocompleteSuggestion[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState<boolean>(false);
+
+  // Audio recording state
+  const [isRecordingAudio, setIsRecordingAudio] = useState<boolean>(false);
+  const [audioSeconds, setAudioSeconds] = useState<number>(0);
+  const audioRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const audioTimerRef = useRef<number | null>(null);
+
+  // Live desktop/mobile camera capture fallback state (when user wants direct WebRTC camera/video in browser)
+  const [liveCameraMode, setLiveCameraMode] = useState<'photo' | 'video' | null>(null);
+  const [isRecordingVideo, setIsRecordingVideo] = useState<boolean>(false);
+  const [videoSeconds, setVideoSeconds] = useState<number>(0);
+  const videoPreviewRef = useRef<HTMLVideoElement | null>(null);
+  const cameraStreamRef = useRef<MediaStream | null>(null);
+  const videoRecorderRef = useRef<MediaRecorder | null>(null);
+  const videoChunksRef = useRef<Blob[]>([]);
+  const videoTimerRef = useRef<number | null>(null);
+
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const videoInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+
+  const stopAudioRecorder = (discard: boolean) => {
+    if (audioTimerRef.current !== null) {
+      window.clearInterval(audioTimerRef.current);
+      audioTimerRef.current = null;
+    }
+    if (audioRecorderRef.current && audioRecorderRef.current.state !== 'inactive') {
+      if (discard) {
+        audioChunksRef.current = [];
+      }
+      audioRecorderRef.current.stop();
+    }
+    setIsRecordingAudio(false);
+  };
+
+  const closeLiveCamera = () => {
+    if (videoTimerRef.current !== null) {
+      window.clearInterval(videoTimerRef.current);
+      videoTimerRef.current = null;
+    }
+    if (cameraStreamRef.current) {
+      cameraStreamRef.current.getTracks().forEach((tr) => tr.stop());
+      cameraStreamRef.current = null;
+    }
+    setIsRecordingVideo(false);
+    setLiveCameraMode(null);
+  };
+
+  // Sync local form state when active annotation changes
+  useEffect(() => {
+    if (!annotation) return;
+    setText(annotation.text);
+    setStatus(annotation.status);
+    setPinAsTemplate(false);
+    setShowSuggestions(false);
+  }, [annotation?.id]);
+
+  // Cleanup any active streams on unmount/close
+  useEffect(() => {
+    if (!open) {
+      stopAudioRecorder(true);
+      closeLiveCamera();
+    }
+  }, [open]);
+
+  // Query smart autocomplete only after the user has started typing
+  useEffect(() => {
+    if (!text.trim()) {
+      setSuggestions([]);
+      return;
+    }
+    let active = true;
+    searchRemarkSuggestions(text, projectCategory, 5).then((res) => {
+      if (active) setSuggestions(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [text, projectCategory, open]);
+
+  // Create object URLs for attached blobs safely
+  const mediaUrls = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of mediaItems) {
+      map.set(item.id, URL.createObjectURL(item.blob));
+    }
+    return map;
+  }, [mediaItems]);
+
+  useEffect(() => {
+    return () => {
+      for (const url of mediaUrls.values()) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [mediaUrls]);
+
+  if (!annotation) return null;
+
+  const isMobileTouch =
+    typeof navigator !== 'undefined' &&
+    (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+
+  const applySuggestion = (suggestionText: string) => {
+    setText(suggestionText);
+    setShowSuggestions(false);
+  };
+
+  const highlightMatch = (fullText: string, query: string) => {
+    const q = query.trim();
+    if (!q) return fullText;
+    const idx = fullText.toLowerCase().indexOf(q.toLowerCase());
+    if (idx === -1) return fullText;
+    return (
+      <>
+        {fullText.slice(0, idx)}
+        <mark className="ac-highlight">{fullText.slice(idx, idx + q.length)}</mark>
+        {fullText.slice(idx + q.length)}
+      </>
+    );
+  };
+
+  const saveAttachmentBlob = async (
+    blob: Blob,
+    type: MediaType,
+    ext: string,
+    durationSec?: number
+  ) => {
+    const now = Date.now();
+    const item: MediaAttachment = {
+      id: generateId('med'),
+      annotationId: annotation.id,
+      documentId: annotation.documentId,
+      projectId: annotation.projectId,
+      type,
+      mimeType: blob.type || (type === 'photo' ? 'image/jpeg' : type === 'video' ? 'video/webm' : 'audio/webm'),
+      blob,
+      fileName: `Pin${annotation.pinNumber}_${type}_${now}.${ext}`,
+      durationSec,
+      createdAt: now,
+      syncState: 'local'
+    };
+    await db.media.add(item);
+    await db.annotations.update(annotation.id, { updatedAt: now, syncState: 'pending' });
+  };
+
+  const handleFileInput = async (e: React.ChangeEvent<HTMLInputElement>, forcedType?: MediaType) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    for (const file of Array.from(files)) {
+      let type: MediaType = forcedType || 'photo';
+      if (!forcedType) {
+        if (file.type.startsWith('video/')) type = 'video';
+        else if (file.type.startsWith('audio/')) type = 'audio';
+        else type = 'photo';
+      }
+      const ext = file.name.split('.').pop() || (type === 'photo' ? 'jpg' : 'webm');
+      await saveAttachmentBlob(file, type, ext);
+    }
+    e.target.value = '';
+  };
+
+  // Voice memo recording via MediaRecorder
+  const toggleAudioRecording = async () => {
+    if (isRecordingAudio) {
+      stopAudioRecorder(false);
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const preferredMime =
+        typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+          ? 'audio/webm;codecs=opus'
+          : typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported('audio/mp4')
+            ? 'audio/mp4'
+            : '';
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      const startedAt = Date.now();
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
+      };
+
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((tr) => tr.stop());
+        if (audioChunksRef.current.length > 0) {
+          const mime = recorder.mimeType || preferredMime || 'audio/mp4';
+          const blob = new Blob(audioChunksRef.current, { type: mime });
+          const dur = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+          const ext = mime.includes('mp4') || mime.includes('aac') ? 'm4a' : 'webm';
+          await saveAttachmentBlob(blob, 'audio', ext, dur);
+        }
+        audioChunksRef.current = [];
+      };
+
+      audioRecorderRef.current = recorder;
+      recorder.start();
+      setIsRecordingAudio(true);
+      setAudioSeconds(0);
+      audioTimerRef.current = window.setInterval(() => {
+        setAudioSeconds((s) => s + 1);
+      }, 1000);
+    } catch (err) {
+      console.error('Microphone error:', err);
+      alert('Нет доступа к микрофону. Проверьте разрешения браузера.');
+    }
+  };
+
+  // Camera Photo / Video trigger: uses native mobile camera input on smartphones, or WebRTC live viewfinder on desktop (with file fallback)
+  const triggerCameraCapture = async (mode: 'photo' | 'video') => {
+    if (isMobileTouch) {
+      if (mode === 'photo') photoInputRef.current?.click();
+      else videoInputRef.current?.click();
+      return;
+    }
+
+    if (navigator.mediaDevices && 'getUserMedia' in navigator.mediaDevices) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' },
+          audio: mode === 'video'
+        });
+        cameraStreamRef.current = stream;
+        setLiveCameraMode(mode);
+        window.setTimeout(() => {
+          if (videoPreviewRef.current) {
+            videoPreviewRef.current.srcObject = stream;
+            videoPreviewRef.current.play().catch(() => {});
+          }
+        }, 60);
+        return;
+      } catch {
+        // Fall back to file picker if no webcam connected
+      }
+    }
+
+    if (mode === 'photo') photoInputRef.current?.click();
+    else videoInputRef.current?.click();
+  };
+
+  const snapLivePhoto = async () => {
+    const videoEl = videoPreviewRef.current;
+    if (!videoEl) return;
+    const canvas = window.document.createElement('canvas');
+    canvas.width = videoEl.videoWidth || 1280;
+    canvas.height = videoEl.videoHeight || 720;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(
+      async (blob) => {
+        if (blob) {
+          await saveAttachmentBlob(blob, 'photo', 'jpg');
+        }
+        closeLiveCamera();
+      },
+      'image/jpeg',
+      0.9
+    );
+  };
+
+  const toggleLiveVideoRecording = () => {
+    if (isRecordingVideo) {
+      if (videoRecorderRef.current && videoRecorderRef.current.state !== 'inactive') {
+        videoRecorderRef.current.stop();
+      }
+      if (videoTimerRef.current !== null) {
+        window.clearInterval(videoTimerRef.current);
+        videoTimerRef.current = null;
+      }
+      setIsRecordingVideo(false);
+      return;
+    }
+
+    const stream = cameraStreamRef.current;
+    if (!stream) return;
+    const recorder = new MediaRecorder(stream);
+    videoChunksRef.current = [];
+    const startedAt = Date.now();
+
+    recorder.ondataavailable = (ev) => {
+      if (ev.data.size > 0) videoChunksRef.current.push(ev.data);
+    };
+    recorder.onstop = async () => {
+      if (videoChunksRef.current.length > 0) {
+        const mime = recorder.mimeType || 'video/webm';
+        const blob = new Blob(videoChunksRef.current, { type: mime });
+        const dur = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+        await saveAttachmentBlob(blob, 'video', 'webm', dur);
+      }
+      closeLiveCamera();
+    };
+
+    videoRecorderRef.current = recorder;
+    recorder.start();
+    setIsRecordingVideo(true);
+    setVideoSeconds(0);
+    videoTimerRef.current = window.setInterval(() => {
+      setVideoSeconds((s) => s + 1);
+    }, 1000);
+  };
+
+  const handleSave = async () => {
+    await onSaveAnnotation(
+      annotation.id,
+      {
+        text: text.trim(),
+        status,
+        category: projectCategory
+      },
+      pinAsTemplate
+    );
+    if (text.trim()) {
+      await recordRemarkIntoTemplates(text.trim(), projectCategory, pinAsTemplate);
+    }
+    onClose();
+  };
+
+  const handleDeleteMedia = async (mediaId: string) => {
+    await db.media.delete(mediaId);
+  };
+
+  const formatTimer = (sec: number) => {
+    const m = String(Math.floor(sec / 60)).padStart(2, '0');
+    const s = String(sec % 60).padStart(2, '0');
+    return `${m}:${s}`;
+  };
+
+  return (
+    <ModalDialog
+      open={open}
+      onClose={onClose}
+      variant="sheet"
+      titleId="annotation-sheet-title"
+      closeLabel={t.close}
+      title={
+        <div className="sheet-pin-header">
+          <span className={`pin-pill status-${status}`}>#{annotation.pinNumber}</span>
+          <span>
+            {t.pinLabel} — {t.pageOf} {annotation.pageNumber}
+          </span>
+        </div>
+      }
+      subtitle={
+        <div className="timestamp-row">
+          <Clock size={13} />
+          <span className="mono-text">
+            {t.createdLabel}: {new Date(annotation.createdAt).toLocaleString(locale)}
+          </span>
+          {annotation.updatedAt > annotation.createdAt + 2000 && (
+            <span className="mono-text muted-sep">
+              ({t.updatedLabel}: {new Date(annotation.updatedAt).toLocaleTimeString(locale)})
+            </span>
+          )}
+        </div>
+      }
+    >
+      <div className="annotation-form-grid">
+        {/* Status Row */}
+        <div className="field-group">
+          <label className="field-label">{t.statusLabel}</label>
+          <div className="status-segmented">
+            {STATUSES.map((st) => (
+              <button
+                key={st}
+                type="button"
+                className={`seg-btn status-opt-${st} ${status === st ? 'is-active' : ''}`}
+                onClick={() => setStatus(st)}
+              >
+                {t.statuses[st]}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Remark Textarea with Smart Autocomplete from Existing & Standard Remarks */}
+        <div className="field-group autocomplete-container">
+          <div className="field-label-row">
+            <label className="field-label" htmlFor="ann-remark-text">
+              {t.remarkTextLabel}
+            </label>
+            <button
+              type="button"
+              className={`template-star-btn ${pinAsTemplate ? 'is-pinned' : ''}`}
+              onClick={() => setPinAsTemplate((v) => !v)}
+            >
+              <Star size={13} />
+              <span>{pinAsTemplate ? t.templatePinned : t.saveAsTemplate}</span>
+            </button>
+          </div>
+
+          <textarea
+            id="ann-remark-text"
+            className="remark-textarea"
+            rows={3}
+            value={text}
+            placeholder={t.remarkPlaceholder}
+            onFocus={() => {
+              if (text.trim().length > 0) setShowSuggestions(true);
+            }}
+            onChange={(e) => {
+              const nextVal = e.target.value;
+              setText(nextVal);
+              setShowSuggestions(nextVal.trim().length > 0);
+            }}
+            onKeyDown={(e) => {
+              // Prevent Esc inside open autocomplete from inadvertently closing the modal <dialog>
+              if (e.key === 'Escape' && showSuggestions && suggestions.length > 0) {
+                e.stopPropagation();
+                e.preventDefault();
+                setShowSuggestions(false);
+              }
+            }}
+          />
+
+          {showSuggestions && text.trim().length > 0 && suggestions.length > 0 && (
+            <div className="autocomplete-panel" role="listbox" aria-label={t.autocompleteTitle}>
+              <div className="autocomplete-header">
+                <Sparkles size={13} />
+                <span>{t.autocompleteTitle}</span>
+              </div>
+              <div className="autocomplete-list">
+                {suggestions.map((sug) => (
+                  <button
+                    key={sug.id}
+                    type="button"
+                    className="autocomplete-item"
+                    onClick={() => applySuggestion(sug.text)}
+                  >
+                    <span className="ac-text">{highlightMatch(sug.text, text)}</span>
+                    <span className="ac-meta">
+                      {sug.isPinned && <span className="ac-star">★</span>}
+                      {sug.category && <span>{sug.category}</span>}
+                      <span className="mono-text">
+                        {sug.usageCount} {t.usageCountShort}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Media Capture Controls (Photo, Video, Audio, Gallery) */}
+        <div className="field-group">
+          <div className="field-label">{t.mediaSection}</div>
+
+          {/* Hidden native mobile camera/gallery inputs */}
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            hidden
+            onChange={(e) => handleFileInput(e, 'photo')}
+          />
+          <input
+            ref={videoInputRef}
+            type="file"
+            accept="video/*"
+            capture="environment"
+            hidden
+            onChange={(e) => handleFileInput(e, 'video')}
+          />
+          <input
+            ref={galleryInputRef}
+            type="file"
+            accept="image/*,video/*,audio/*"
+            multiple
+            hidden
+            onChange={(e) => handleFileInput(e)}
+          />
+
+          <div className="media-capture-bar">
+            <button
+              type="button"
+              className="media-action-btn"
+              onClick={() => triggerCameraCapture('photo')}
+            >
+              <Camera size={18} />
+              <span>{t.takePhoto}</span>
+            </button>
+
+            <button
+              type="button"
+              className="media-action-btn"
+              onClick={() => triggerCameraCapture('video')}
+            >
+              <Video size={18} />
+              <span>{t.recordVideo}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`media-action-btn ${isRecordingAudio ? 'is-recording' : ''}`}
+              onClick={toggleAudioRecording}
+            >
+              {isRecordingAudio ? <Square size={17} /> : <Mic size={18} />}
+              <span>
+                {isRecordingAudio
+                  ? `${t.stopRecording} (${formatTimer(audioSeconds)})`
+                  : t.recordAudio}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className="media-action-btn secondary"
+              onClick={() => galleryInputRef.current?.click()}
+            >
+              <ImagePlus size={18} />
+              <span>{t.uploadMedia}</span>
+            </button>
+          </div>
+
+          {/* Live WebRTC Viewfinder when capturing photo/video directly in desktop/tablet browser */}
+          {liveCameraMode && (
+            <div className="live-camera-box">
+              <video ref={videoPreviewRef} muted playsInline className="live-video-preview" />
+              <div className="live-camera-controls">
+                {liveCameraMode === 'photo' ? (
+                  <button type="button" className="btn-primary" onClick={snapLivePhoto}>
+                    <Camera size={16} />
+                    <span>{t.takePhoto}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={`btn-primary ${isRecordingVideo ? 'btn-danger' : ''}`}
+                    onClick={toggleLiveVideoRecording}
+                  >
+                    {isRecordingVideo ? <Square size={16} /> : <Video size={16} />}
+                    <span>
+                      {isRecordingVideo
+                        ? `${t.stopRecording} (${formatTimer(videoSeconds)})`
+                        : t.recordVideo}
+                    </span>
+                  </button>
+                )}
+                <button type="button" className="btn-ghost" onClick={closeLiveCamera}>
+                  {t.cancel}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Attached Photos, Videos & Voice Notes List */}
+          {mediaItems.length === 0 ? (
+            <div className="empty-media-note">{t.noMediaYet}</div>
+          ) : (
+            <div className="media-attachments-grid">
+              {mediaItems.map((item) => {
+                const url = mediaUrls.get(item.id);
+                if (!url) return null;
+                const timeStr = new Date(item.createdAt).toLocaleTimeString(locale, {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit'
+                });
+
+                return (
+                  <div key={item.id} className={`media-card type-${item.type}`}>
+                    {item.type === 'photo' && (
+                      <a href={url} target="_blank" rel="noreferrer" className="media-thumb-link">
+                        <img src={url} alt={item.fileName} className="media-photo-thumb" />
+                      </a>
+                    )}
+                    {item.type === 'video' && (
+                      <video src={url} controls playsInline className="media-video-thumb" />
+                    )}
+                    {item.type === 'audio' && (
+                      <div className="media-audio-box">
+                        <div className="audio-label">
+                          <Mic size={14} />
+                          <span>
+                            {t.recordAudio}
+                            {item.durationSec ? ` (${formatTimer(item.durationSec)})` : ''}
+                          </span>
+                        </div>
+                        <audio src={url} controls className="audio-player-native" />
+                      </div>
+                    )}
+                    <div className="media-card-footer">
+                      <span className="mono-text">{timeStr}</span>
+                      <button
+                        type="button"
+                        className="icon-danger-btn"
+                        onClick={() => handleDeleteMedia(item.id)}
+                        aria-label={t.delete}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Footer Actions */}
+        <div className="sheet-footer-actions">
+          <button
+            type="button"
+            className="btn-danger-outline"
+            onClick={async () => {
+              if (window.confirm(t.deleteConfirmPin)) {
+                await onDeleteAnnotation(annotation.id);
+                onClose();
+              }
+            }}
+          >
+            <Trash2 size={16} />
+            <span>{t.delete}</span>
+          </button>
+
+          <div className="sheet-save-group">
+            <button type="button" className="btn-ghost" onClick={onClose}>
+              {t.cancel}
+            </button>
+            <button type="button" className="btn-primary" onClick={handleSave}>
+              <Check size={17} />
+              <span>{t.save}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </ModalDialog>
+  );
+};
