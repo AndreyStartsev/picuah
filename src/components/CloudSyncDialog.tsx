@@ -13,7 +13,6 @@ import { translations } from '../i18n/translations';
 import {
   authenticateGoogleDrive,
   authenticateMicrosoftOneDrive,
-  exportProjectPortableBundle,
   exportProjectShareableContainer,
   getCloudSettings,
   importProjectPortableBundle,
@@ -138,9 +137,7 @@ export const CloudSyncDialog: React.FC<CloudSyncDialogProps> = ({
     if (!activeProject) return;
     try {
       setBusyProvider('bundle');
-      const file = useSystemShare
-        ? await exportProjectShareableContainer(activeProject.id)
-        : await exportProjectPortableBundle(activeProject.id);
+      const file = await exportProjectShareableContainer(activeProject.id);
       if (
         useSystemShare &&
         typeof navigator !== 'undefined' &&
@@ -157,7 +154,8 @@ export const CloudSyncDialog: React.FC<CloudSyncDialogProps> = ({
           if (shareErr instanceof Error && shareErr.name === 'AbortError') return;
         }
       }
-      const url = URL.createObjectURL(file);
+      const downloadBlob = new Blob([file], { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(downloadBlob);
       const a = window.document.createElement('a');
       a.href = url;
       a.download = file.name;

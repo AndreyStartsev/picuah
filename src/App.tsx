@@ -46,7 +46,6 @@ import {
   exportProjectNotesSummaryReport
 } from './services/pdfReport';
 import {
-  exportProjectPortableBundle,
   exportProjectShareableContainer,
   importProjectPortableBundle
 } from './services/cloudSync';
@@ -1000,7 +999,9 @@ export const App: React.FC = () => {
     typeof navigator !== 'undefined' && 'share' in navigator && 'canShare' in navigator;
 
   const downloadFileLocally = (file: File) => {
-    const url = URL.createObjectURL(file);
+    // Force octet-stream Blob URL on download so iOS Safari saves .picuah.pdf to Files instead of navigating the tab
+    const downloadBlob = new Blob([file], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(downloadBlob);
     const a = window.document.createElement('a');
     a.href = url;
     a.download = file.name;
@@ -1014,17 +1015,22 @@ export const App: React.FC = () => {
   const handleExportProjectFile = async (useNativeShare: boolean) => {
     if (!activeProject || isTransferringProject) return;
 
-    if (useNativeShare && preparedShareFile) {
+    if (preparedShareFile) {
       const readyFile = preparedShareFile;
-      setPreparedShareFile(null);
-      try {
-        await navigator.share({
-          title: activeProject.name,
-          files: [readyFile]
-        });
-        return;
-      } catch (err) {
-        if (err instanceof Error && err.name === 'AbortError') return;
+      if (useNativeShare && typeof navigator !== 'undefined' && 'canShare' in navigator) {
+        setPreparedShareFile(null);
+        try {
+          await navigator.share({
+            title: activeProject.name,
+            files: [readyFile]
+          });
+          return;
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') return;
+          downloadFileLocally(readyFile);
+          return;
+        }
+      } else if (!useNativeShare) {
         downloadFileLocally(readyFile);
         return;
       }
@@ -1032,8 +1038,10 @@ export const App: React.FC = () => {
 
     setIsTransferringProject('export');
     try {
+      // Unified container for both "Save project" and "Share": .picuah.pdf (PDF cover + embedded ZIP)
+      const shareFile = await exportProjectShareableContainer(activeProject.id);
+
       if (useNativeShare && typeof navigator !== 'undefined' && 'canShare' in navigator) {
-        const shareFile = await exportProjectShareableContainer(activeProject.id);
         if (navigator.canShare({ files: [shareFile] })) {
           try {
             await navigator.share({
@@ -1050,16 +1058,14 @@ export const App: React.FC = () => {
             }
           }
         }
-        downloadFileLocally(shareFile);
-        return;
       }
 
-      const zipFile = await exportProjectPortableBundle(activeProject.id);
-      downloadFileLocally(zipFile);
+      setPreparedShareFile(shareFile);
+      downloadFileLocally(shareFile);
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') return;
       console.error('Project export error:', err);
-      alert('Не удалось экспортировать пакет проекта.');
+      alert('Не удалось сохранить пакет проекта.');
     } finally {
       setIsTransferringProject(null);
     }
@@ -1077,7 +1083,7 @@ export const App: React.FC = () => {
       );
     } catch (err) {
       console.error('Project import error:', err);
-      alert('Не удалось открыть файл проекта (.picuah.zip / .json).');
+      alert('Не удалось открыть файл проекта (.picuah.pdf / .zip / .json).');
     } finally {
       setIsTransferringProject(null);
     }
@@ -1609,6 +1615,19 @@ export const App: React.FC = () => {
                       {isTransferringProject === 'export' ? t.exportingProject : t.exportProjectBtn}
                     </span>
                   </button>
+
+                  {canNativeShareFiles && (
+                    <button
+                      type="button"
+                      className="btn-secondary-compact"
+                      disabled={!activeProject || isTransferringProject !== null}
+                      onClick={() => handleExportProjectFile(true)}
+                      title={t.shareViaSystem}
+                    >
+                      <Share2 size={15} />
+                      <span>{t.shareProjectBtn}</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"

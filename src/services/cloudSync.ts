@@ -493,12 +493,11 @@ async function buildProjectZipBytes(projectId: string): Promise<{
 }
 
 /**
- * Packages the entire project into a standard .picuah.zip archive for direct download.
+ * Packages the entire project using the same universal .picuah.pdf container as native Share,
+ * avoiding .zip blocks, messenger restrictions, and auto-unzip corruption across platforms.
  */
 export async function exportProjectPortableBundle(projectId: string): Promise<File> {
-  const { project, zippedBytes } = await buildProjectZipBytes(projectId);
-  const fileName = `${sanitizeFolderName(project.code)}_${sanitizeFolderName(project.name)}.picuah.zip`;
-  return new File([zippedBytes], fileName, { type: 'application/zip' });
+  return exportProjectShareableContainer(projectId);
 }
 
 /**
@@ -523,12 +522,12 @@ export async function exportProjectShareableContainer(projectId: string): Promis
   cover.text(`Project code: ${project.code || 'PRJ'}`, 20, 52);
   cover.setFont('helvetica', 'normal');
   cover.setFontSize(10);
-  cover.text(`Drawings (PDF): ${docsCount}`, 20, 62);
-  cover.text(`Inspection pins: ${pinsCount}`, 20, 70);
+  cover.text(`Plans (PDF): ${docsCount}`, 20, 62);
+  cover.text(`Notes: ${pinsCount}`, 20, 70);
   cover.text(`Media attachments (photo/video/audio): ${mediaCount}`, 20, 78);
   cover.text(`Exported: ${new Date().toISOString()}`, 20, 86);
   cover.text(
-    'To unpack all drawings, pins, and media, open this .picuah.pdf file via "Open project" in Picuah.',
+    'Open this .picuah.pdf file via "Open project" in Picuah to restore all plans, notes, and media.',
     20,
     100
   );
