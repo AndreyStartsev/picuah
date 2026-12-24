@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, Check, ImagePlus, Mic, Sparkles, Square, Video, X } from 'lucide-react';
+import { Camera, Check, ImagePlus, Mic, Square, Video, X } from 'lucide-react';
 import { Annotation, Language, MediaAttachment, MediaType } from '../types';
 import { translations } from '../i18n/translations';
 import {
@@ -432,10 +432,6 @@ export const QuickCaptureOverlay: React.FC<QuickCaptureOverlayProps> = ({
 
           {showSuggestions && noteText.trim().length > 0 && suggestions.length > 0 && (
             <div className="autocomplete-panel">
-              <div className="autocomplete-header">
-                <Sparkles size={13} />
-                <span>{t.autocompleteTitle}</span>
-              </div>
               <div className="autocomplete-list">
                 {suggestions.map((sug) => (
                   <button
@@ -465,7 +461,7 @@ export const QuickCaptureOverlay: React.FC<QuickCaptureOverlayProps> = ({
               setShowSuggestions(e.target.value.trim().length > 0);
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+              if (!e.nativeEvent.isComposing && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
                 e.preventDefault();
                 handleSaveQuickNote();
               } else if (e.key === 'Escape') {

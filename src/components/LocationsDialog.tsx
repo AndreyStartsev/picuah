@@ -262,8 +262,6 @@ export const LocationsDialog: React.FC<LocationsDialogProps> = ({
       closeLabel={t.close}
     >
       <div className="locations-modal-stack">
-        <p className="provider-hint">{t.locationsModalHint}</p>
-
         {/* File Import & CSV Template / Export Toolbar */}
         <div className="locations-file-bar">
           <input
@@ -279,7 +277,7 @@ export const LocationsDialog: React.FC<LocationsDialogProps> = ({
             onClick={() => fileInputRef.current?.click()}
           >
             <FileUp size={15} />
-            <span>{t.uploadLocationsFileBtn} (.csv / .txt / .json)</span>
+            <span>{t.uploadLocationsFileBtn}</span>
           </button>
 
           <button

@@ -7,7 +7,6 @@ import {
   MapPin,
   Mic,
   Settings2,
-  Sparkles,
   Square,
   Star,
   Trash2,
@@ -683,7 +682,7 @@ export const AnnotationEditor: React.FC<AnnotationEditorProps> = ({
               setShowSuggestions(nextVal.trim().length > 0);
             }}
             onKeyDown={(e) => {
-              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+              if (!e.nativeEvent.isComposing && (e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                 e.preventDefault();
                 void handleSave();
                 return;
@@ -698,10 +697,6 @@ export const AnnotationEditor: React.FC<AnnotationEditorProps> = ({
 
           {showSuggestions && text.trim().length > 0 && suggestions.length > 0 && (
             <div className="autocomplete-panel" role="listbox" aria-label={t.autocompleteTitle}>
-              <div className="autocomplete-header">
-                <Sparkles size={13} />
-                <span>{t.autocompleteTitle}</span>
-              </div>
               <div className="autocomplete-list">
                 {suggestions.map((sug) => (
                   <button

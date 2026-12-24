@@ -244,7 +244,7 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
         </div>
       )}
 
-      <div className="remarks-filter-bar">
+      <search className="remarks-filter-bar">
         <div className="remarks-top-search-row">
           <div className="global-search-input-wrap">
             <Search size={17} />
@@ -333,7 +333,7 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
             <span>{t.withMediaOnly}</span>
           </label>
         </div>
-      </div>
+      </search>
 
       {filtered.length === 0 ? (
         <div className="empty-register-box">{t.noMatchingRemarks}</div>

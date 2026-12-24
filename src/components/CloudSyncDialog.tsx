@@ -204,7 +204,6 @@ export const CloudSyncDialog: React.FC<CloudSyncDialogProps> = ({
       onClose={onClose}
       titleId="cloud-sync-title"
       title={t.cloudModalTitle}
-      subtitle={t.cloudModalDesc}
       closeLabel={t.close}
     >
       <div className="cloud-modal-stack">
@@ -221,7 +220,6 @@ export const CloudSyncDialog: React.FC<CloudSyncDialogProps> = ({
               <Cloud size={19} />
               <h2>{t.oneDriveTitle}</h2>
             </div>
-            <p className="provider-hint">{t.cloudSetupHintOneDrive}</p>
 
             <label className="field-label" htmlFor="ms-client-id">
               {t.clientIdLabel}
@@ -301,7 +299,6 @@ export const CloudSyncDialog: React.FC<CloudSyncDialogProps> = ({
               <HardDrive size={19} />
               <h2>{t.googleDriveTitle}</h2>
             </div>
-            <p className="provider-hint">{t.cloudSetupHintGDrive}</p>
 
             <label className="field-label" htmlFor="g-client-id">
               {t.clientIdLabel}

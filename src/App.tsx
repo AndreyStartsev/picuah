@@ -1188,10 +1188,7 @@ export const App: React.FC = () => {
             ) : isDesktop ? (
               <div className="brand-lockup">
                 <span className="brand-mark" aria-hidden="true" />
-                <div>
-                  <div className="brand-name">{t.appTitle}</div>
-                  <div className="brand-sub">{t.appSubtitle}</div>
-                </div>
+                <div className="brand-name">{t.appTitle}</div>
               </div>
             ) : (
               /* Mobile Project Hub Topbar: inline project switcher without bulky office title-block */
@@ -1450,7 +1447,7 @@ export const App: React.FC = () => {
               </div>
 
               <div className="inspector-editor-scroll">
-                {selectedDocAnnotation ? (
+                {selectedDocAnnotation && (
                   <AnnotationEditor
                     annotation={selectedDocAnnotation}
                     projectCategory={activeProject?.category || ''}
@@ -1464,11 +1461,6 @@ export const App: React.FC = () => {
                     onDeleteAnnotation={handleDeleteAnnotation}
                     lang={lang}
                   />
-                ) : (
-                  <div className="inspector-placeholder-box">
-                    <p>{t.selectPinToInspectHint}</p>
-                    <p className="inspector-place-tip">{t.desktopPlacePinHint}</p>
-                  </div>
                 )}
               </div>
             </aside>
@@ -1628,15 +1620,6 @@ export const App: React.FC = () => {
                     <span>{isUploadingPdf ? t.uploadingPdf : t.uploadPdf}</span>
                   </button>
                 </div>
-
-                <button
-                  type="button"
-                  className="desktop-dropzone-strip"
-                  onClick={() => multiDropInputRef.current?.click()}
-                >
-                  <FileUp size={15} />
-                  <span>{t.dropFilesHint}</span>
-                </button>
               </div>
             </section>
           ) : (
@@ -1713,7 +1696,6 @@ export const App: React.FC = () => {
               <div className="empty-drawings-state">
                 <FileText size={32} />
                 <h2>{t.noDrawingsYet}</h2>
-                <p>{t.noDrawingsHint}</p>
                 <div className="empty-drawings-actions">
                   <button
                     type="button"
@@ -2107,7 +2089,6 @@ export const App: React.FC = () => {
           >
             {PERMANENT_APP_URL}
           </a>
-          <p className="qr-hint-text">{t.mobileQrHint}</p>
           <button
             type="button"
             className="btn-primary"
@@ -2147,7 +2128,6 @@ export const App: React.FC = () => {
               className="field-input"
               value={newProjName}
               onChange={(e) => setNewProjName(e.target.value)}
-              placeholder="ЖК Южный / מגדל דרום"
             />
           </div>
 
@@ -2162,7 +2142,6 @@ export const App: React.FC = () => {
                 className="field-input mono-text"
                 value={newProjCode}
                 onChange={(e) => setNewProjCode(e.target.value)}
-                placeholder="SG-305"
               />
             </div>
 
@@ -2176,7 +2155,6 @@ export const App: React.FC = () => {
                 className="field-input"
                 value={newProjLocation}
                 onChange={(e) => setNewProjLocation(e.target.value)}
-                placeholder="Тель-Авив / תל אביב"
               />
             </div>
           </div>
@@ -2191,7 +2169,6 @@ export const App: React.FC = () => {
               className="field-input"
               value={newProjCategory}
               onChange={(e) => setNewProjCategory(e.target.value)}
-              placeholder={t.categoryPlaceholder}
             />
           </div>
 
