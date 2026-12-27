@@ -251,12 +251,21 @@ export const App: React.FC = () => {
 
   // Live reactive IndexedDB queries
   const projects = useLiveQuery(() => db.projects.orderBy('updatedAt').reverse().toArray(), []) || [];
-  const allLocations = useLiveQuery(() => db.locations.orderBy('createdAt').toArray(), []) || [];
 
   const activeProject = useMemo(
     () => projects.find((p) => p.id === activeProjectId) || projects[0] || null,
     [projects, activeProjectId]
   );
+
+  // Locations are strictly scoped to the active project so new projects start completely clean
+  const allLocations =
+    useLiveQuery(
+      () =>
+        activeProject
+          ? db.locations.where('projectId').equals(activeProject.id).sortBy('createdAt')
+          : Promise.resolve([] as LocationItem[]),
+      [activeProject?.id]
+    ) || [];
 
   useEffect(() => {
     if (!activeProjectId && activeProject) {
@@ -613,6 +622,7 @@ export const App: React.FC = () => {
   };
 
   const ingestLocationsFileDirectly = async (file: File) => {
+    if (!activeProject) return 0;
     const entries = await parseLocationsFile(file);
     if (entries.length === 0) return 0;
 
@@ -645,6 +655,7 @@ export const App: React.FC = () => {
       } else {
         const created: LocationItem = {
           id: generateId('loc'),
+          projectId: activeProject.id,
           name: entry.name,
           room: entry.room,
           level: entry.level ?? entry.floor,
@@ -2234,6 +2245,7 @@ export const App: React.FC = () => {
       <LocationsDialog
         open={isLocationsOpen}
         onClose={() => setIsLocationsOpen(false)}
+        projectId={activeProject?.id || ''}
         allLocations={allLocations}
         knownLevels={knownLevels}
         knownRooms={knownRooms}

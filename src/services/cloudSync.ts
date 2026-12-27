@@ -444,7 +444,7 @@ async function buildProjectZipBytes(projectId: string): Promise<{
     db.annotations.where('projectId').equals(projectId).toArray(),
     db.media.where('projectId').equals(projectId).toArray(),
     db.templates.toArray(),
-    db.locations.toArray()
+    db.locations.where('projectId').equals(projectId).toArray()
   ]);
 
   const zipEntries: Zippable = {};
@@ -616,18 +616,25 @@ export async function importProjectPortableBundle(file: File): Promise<ImportedP
     }
 
     if (Array.isArray(manifest.locations)) {
-      const existingLocs = await db.locations.toArray();
+      const existingLocs = await db.locations.where('projectId').equals(proj.id).toArray();
       const existingKeys = new Set(existingLocs.map((l) => getLocationFullLabel(l).toLowerCase()));
       for (const loc of manifest.locations as LocationItem[]) {
-        if (!loc.name || !loc.name.trim()) continue;
-        const key = getLocationFullLabel(loc).toLowerCase();
+        const fullLabel = getLocationFullLabel(loc);
+        if (!fullLabel) continue;
+        const key = fullLabel.toLowerCase();
         if (!existingKeys.has(key)) {
           existingKeys.add(key);
           await db.locations.put({
-            id: loc.id || generateId('loc'),
-            name: loc.name.trim(),
+            id: loc.projectId === proj.id && loc.id ? loc.id : generateId('loc'),
+            projectId: proj.id,
+            name: (loc.name || fullLabel).trim(),
+            room: loc.room,
+            level: loc.level ?? loc.floor,
+            floor: loc.level ?? loc.floor,
+            axisLetter: loc.axisLetter,
+            axisNumber: loc.axisNumber,
+            axes: loc.axes,
             building: loc.building,
-            floor: loc.floor,
             zone: loc.zone,
             tags: loc.tags,
             createdAt: loc.createdAt || Date.now()

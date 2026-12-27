@@ -9,6 +9,7 @@ import {
   Project,
   RemarkTemplate
 } from '../types';
+import { getLocationFullLabel } from '../services/locationParser';
 
 class PicuahDatabase extends Dexie {
   projects!: EntityTable<Project, 'id'>;
@@ -48,6 +49,53 @@ class PicuahDatabase extends Dexie {
       cloudSettings: 'id',
       locations: 'id, name, level, createdAt'
     });
+    this.version(4)
+      .stores({
+        projects: 'id, updatedAt',
+        documents: 'id, projectId, level, uploadedAt, syncState',
+        annotations:
+          'id, projectId, documentId, pageNumber, level, status, category, createdAt, updatedAt, syncState',
+        media: 'id, annotationId, documentId, projectId, type, createdAt, syncState',
+        templates: 'id, normalizedText, category, usageCount, lastUsedAt, isPinned',
+        cloudSettings: 'id',
+        locations: 'id, projectId, name, level, createdAt'
+      })
+      .upgrade(async (tx) => {
+        const projectsTable = tx.table<Project, string>('projects');
+        const locationsTable = tx.table<LocationItem, string>('locations');
+        const allProjects = await projectsTable.toArray();
+        const allLocs = await locationsTable.toArray();
+
+        if (allProjects.length === 0) {
+          await locationsTable.clear();
+          return;
+        }
+
+        const oldestProject = [...allProjects].sort((a, b) => a.createdAt - b.createdAt)[0];
+
+        for (const loc of allLocs) {
+          if (loc.projectId) continue;
+
+          const fullLabel = getLocationFullLabel(loc);
+          const matchingProjects = allProjects.filter((p) => {
+            const checked = p.checkedLocations || [];
+            return checked.includes(fullLabel) || checked.includes(loc.name);
+          });
+
+          const targetProjects =
+            matchingProjects.length > 0 ? matchingProjects : [oldestProject];
+
+          await locationsTable.update(loc.id, { projectId: targetProjects[0].id });
+
+          for (let i = 1; i < targetProjects.length; i++) {
+            await locationsTable.put({
+              ...loc,
+              id: `${loc.id}_${targetProjects[i].id}`,
+              projectId: targetProjects[i].id
+            });
+          }
+        }
+      });
   }
 }
 

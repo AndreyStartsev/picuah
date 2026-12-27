@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckSquare,
   Download,
@@ -30,6 +30,7 @@ import { ModalDialog } from './ModalDialog';
 interface LocationsDialogProps {
   open: boolean;
   onClose: () => void;
+  projectId: string;
   allLocations: LocationItem[];
   knownLevels: string[];
   knownRooms: string[];
@@ -42,6 +43,7 @@ interface LocationsDialogProps {
 export const LocationsDialog: React.FC<LocationsDialogProps> = ({
   open,
   onClose,
+  projectId,
   allLocations,
   knownLevels,
   knownRooms,
@@ -59,6 +61,15 @@ export const LocationsDialog: React.FC<LocationsDialogProps> = ({
   const [filterQuery, setFilterQuery] = useState<string>('');
   const [activeTagChip, setActiveTagChip] = useState<string>('__all__');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setNewRoom('');
+    setNewLevel('');
+    setNewAxisLetter('');
+    setNewAxisNumber('');
+    setFilterQuery('');
+    setActiveTagChip('__all__');
+  }, [projectId]);
 
   const checkedSet = useMemo(() => new Set(checkedLocations), [checkedLocations]);
 
@@ -126,7 +137,7 @@ export const LocationsDialog: React.FC<LocationsDialogProps> = ({
   const isFiltered = activeTagChip !== '__all__' || filterQuery.trim().length > 0;
 
   const upsertParsedEntries = async (entries: ParsedLocationEntry[]) => {
-    if (entries.length === 0) return 0;
+    if (entries.length === 0 || !projectId) return 0;
 
     const existingMap = new Map<string, LocationItem>();
     for (const loc of allLocations) {
@@ -168,6 +179,7 @@ export const LocationsDialog: React.FC<LocationsDialogProps> = ({
       } else {
         const created: LocationItem = {
           id: generateId('loc'),
+          projectId,
           name: entry.room || fullLabel,
           room: entry.room,
           level: entry.level ?? entry.floor,

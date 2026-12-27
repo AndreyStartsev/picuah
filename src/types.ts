@@ -9,6 +9,8 @@ export type CloudProvider = 'none' | 'gdrive' | 'onedrive';
 
 export interface LocationItem {
   id: string;
+  /** Owning project ID — locations are strictly isolated per project */
+  projectId: string;
   /** Primary display / legacy room name (falls back to composed label when room is omitted) */
   name: string;
   /** Optional room / space name, e.g. "Лифтовой холл" */
