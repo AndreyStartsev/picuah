@@ -2550,6 +2550,12 @@ dialog.dialog-bottom-sheet {
   min-inline-size: 0;
 }
 
+.locations-modal-stack .sheet-search-box {
+  flex: 0 0 auto;
+  max-inline-size: none;
+  padding: 6px 10px;
+}
+
 .locations-file-bar {
   display: flex;
   flex-wrap: wrap;
