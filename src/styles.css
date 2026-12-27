@@ -1821,12 +1821,6 @@ button {
   font-size: 13.5px;
 }
 
-.report-html-table thead {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 3;
-}
-
 .report-html-table thead th {
   background: var(--ink-slate);
   color: var(--surface-white);
