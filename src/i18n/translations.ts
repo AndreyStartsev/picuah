@@ -139,6 +139,13 @@ export interface TranslationDictionary {
   axesLabel: string;
   filterAllLevels: string;
   customValueOption: string;
+  openListTab: string;
+  copyAllBtn: string;
+  copyItemLabel: string;
+  copiedShort: string;
+  copyFailedShort: string;
+  noOpenRemarks: string;
+  includeInProgress: string;
   statuses: Record<AnnotationStatus, string>;
 }
 
@@ -282,6 +289,13 @@ export const translations: Record<Language, TranslationDictionary> = {
     axesLabel: 'Оси',
     filterAllLevels: 'Все уровни',
     customValueOption: '+ Ввести...',
+    openListTab: 'Список',
+    copyAllBtn: 'Копировать всё',
+    copyItemLabel: 'Копировать',
+    copiedShort: 'Скопировано',
+    copyFailedShort: 'Ошибка',
+    noOpenRemarks: 'Нет открытых заметок',
+    includeInProgress: '+ В работе',
     statuses: {
       open: 'Открыто',
       in_progress: 'В работе',
@@ -427,6 +441,13 @@ export const translations: Record<Language, TranslationDictionary> = {
     axesLabel: 'צירים',
     filterAllLevels: 'כל המפלסים',
     customValueOption: '+ הזן...',
+    openListTab: 'רשימה',
+    copyAllBtn: 'העתק הכל',
+    copyItemLabel: 'העתק',
+    copiedShort: 'הועתק',
+    copyFailedShort: 'שגיאה',
+    noOpenRemarks: 'אין הערות פתוחות',
+    includeInProgress: '+ בטיפול',
     statuses: {
       open: 'פתוח',
       in_progress: 'בטיפול',
@@ -572,6 +593,13 @@ export const translations: Record<Language, TranslationDictionary> = {
     axesLabel: 'Axes',
     filterAllLevels: 'All levels',
     customValueOption: '+ Custom...',
+    openListTab: 'List',
+    copyAllBtn: 'Copy all',
+    copyItemLabel: 'Copy',
+    copiedShort: 'Copied',
+    copyFailedShort: 'Copy failed',
+    noOpenRemarks: 'No open notes',
+    includeInProgress: '+ In progress',
     statuses: {
       open: 'Open',
       in_progress: 'In progress',
