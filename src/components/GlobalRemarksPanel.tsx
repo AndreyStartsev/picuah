@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Camera,
+  ExternalLink,
   FileDown,
   FileText,
   Layers,
+  List,
   LocateFixed,
   MapPin,
   Mic,
@@ -23,6 +25,7 @@ import { translations } from '../i18n/translations';
 import { composeLocationLabel, formatAxesLabel } from '../services/locationParser';
 
 interface GlobalRemarksPanelProps {
+  projectId: string;
   annotations: Annotation[];
   documents: PdfDocument[];
   mediaList: MediaAttachment[];
@@ -37,6 +40,7 @@ interface GlobalRemarksPanelProps {
 }
 
 export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
+  projectId,
   annotations,
   documents,
   mediaList,
@@ -246,6 +250,39 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
     return parts.join(' · ');
   };
 
+  // For the "Список" HTML report button: defaults to open remarks unless user explicitly filtered to another status
+  const htmlListTarget = useMemo(
+    () =>
+      statusFilter === 'all' ? filtered.filter((ann) => ann.status === 'open') : filtered,
+    [filtered, statusFilter]
+  );
+
+  const listReportHref = useMemo(() => {
+    const sp = new URLSearchParams();
+    sp.set('view', 'list');
+    sp.set('project', projectId);
+    sp.set('lang', lang);
+    sp.set('status', statusFilter === 'all' ? 'open' : statusFilter);
+    if (sourceFilter !== 'all') sp.set('source', sourceFilter);
+    if (levelFilter !== 'all') sp.set('level', levelFilter);
+    if (locationFilter !== 'all') sp.set('loc', locationFilter);
+    if (categoryFilter !== 'all') sp.set('cat', categoryFilter);
+    if (onlyWithMedia) sp.set('media', '1');
+    if (searchQuery.trim()) sp.set('q', searchQuery.trim());
+    const base = typeof window !== 'undefined' ? window.location.pathname : './';
+    return `${base}?${sp.toString()}`;
+  }, [
+    categoryFilter,
+    lang,
+    levelFilter,
+    locationFilter,
+    onlyWithMedia,
+    projectId,
+    searchQuery,
+    sourceFilter,
+    statusFilter
+  ]);
+
   return (
     <section className="remarks-register-section">
       {annotations.length > 0 && (
@@ -395,6 +432,21 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
             />
             <span>{t.withMediaOnly}</span>
           </label>
+
+          {htmlListTarget.length > 0 && (
+            <a
+              className="btn-html-list-export"
+              href={listReportHref}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <List size={15} />
+              <span>
+                {t.openListTab} ({htmlListTarget.length})
+              </span>
+              <ExternalLink size={13} aria-hidden="true" />
+            </a>
+          )}
         </div>
       </search>
 

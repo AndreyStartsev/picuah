@@ -1330,6 +1330,32 @@ button {
 .btn-export-slice {
   flex-shrink: 0;
   white-space: nowrap;
+  min-inline-size: 152px;
+}
+
+.btn-html-list-export {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-inline-size: 152px;
+  background: var(--surface-white);
+  color: var(--accent-cobalt);
+  border: 1.5px solid var(--accent-cobalt);
+  border-radius: 6px;
+  padding: 6px 13px;
+  font-size: 13px;
+  font-weight: 600;
+  min-block-size: 35px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  text-decoration: none;
+}
+
+.btn-html-list-export:hover {
+  background: #EDF4FE;
+  text-decoration: none;
 }
 
 .remark-inline-media-row {
@@ -1444,8 +1470,8 @@ button {
 
 .filter-chips-row .field-select.compact {
   inline-size: auto;
-  flex: 1 1 180px;
-  max-inline-size: 320px;
+  flex: 1 1 155px;
+  max-inline-size: 280px;
 }
 
 .checkbox-pill {
@@ -1784,8 +1810,96 @@ button {
 }
 
 /* ==========================================================================
-   Dedicated "Список" Tab: HTML Report Table + Photo & Rich Note Clipboard Copy
+   Standalone HTML Supervision List Tab (?view=list): PDF-Like Report + Copy
    ========================================================================== */
+.standalone-report-page {
+  min-block-size: 100dvh;
+  background: var(--bg-paper);
+  padding: 18px;
+}
+
+.standalone-report-sheet {
+  max-inline-size: 1180px;
+  margin: 0 auto;
+  background: var(--surface-white);
+  border: 1px solid #D5DCE2;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.standalone-report-actions {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.standalone-report-header {
+  border: 1.5px solid var(--ink-slate);
+  background: var(--bg-paper);
+  padding: 13px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.standalone-report-header h1 {
+  margin: 0 0 4px;
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+.standalone-report-meta {
+  font-size: 12px;
+  color: #425466;
+}
+
+.standalone-report-meta.is-end {
+  text-align: end;
+}
+
+.standalone-report-scope {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-cobalt);
+}
+
+.report-html-table .col-time {
+  inline-size: 142px;
+}
+
+.report-cell-date {
+  font-size: 11.5px;
+  color: var(--ink-slate);
+}
+
+.report-cell-status {
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+@media print {
+  .standalone-report-page {
+    background: #FFFFFF;
+    padding: 0;
+  }
+  .standalone-report-sheet {
+    border: none;
+    padding: 0;
+    max-inline-size: none;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
+
 .open-list-section {
   display: flex;
   flex-direction: column;
@@ -3338,15 +3452,13 @@ dialog.dialog-bottom-sheet {
   .register-tabs {
     inline-size: 100%;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 4px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .reg-tab {
-    padding: 6px 5px;
-    font-size: 12px;
-    gap: 4px;
-    min-block-size: 36px;
+    padding: 6px 8px;
+    font-size: 12.5px;
+    min-block-size: 34px;
   }
 
   .quick-search-jump {
@@ -3532,7 +3644,8 @@ dialog.dialog-bottom-sheet {
     align-items: stretch;
   }
 
-  .btn-export-slice {
+  .btn-export-slice,
+  .btn-html-list-export {
     inline-size: 100%;
   }
 

@@ -1,15 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Check, Copy, Mic, Printer, Search, Video } from 'lucide-react';
 import {
-  Check,
-  Copy,
-  FileText,
-  LocateFixed,
-  Mic,
-  Search,
-  Video
-} from 'lucide-react';
-import { Annotation, Language, MediaAttachment, PdfDocument } from '../types';
+  Annotation,
+  AnnotationStatus,
+  Language,
+  MediaAttachment,
+  PdfDocument
+} from '../types';
 import { translations } from '../i18n/translations';
+import { db } from '../db/database';
+import { seedInitialWorkspaceIfEmpty } from '../services/samplePdf';
 import { composeLocationLabel, formatAxesLabel } from '../services/locationParser';
 import {
   copyImageBlobToClipboard,
@@ -17,16 +18,6 @@ import {
   photoBlobToClipboardEmbed
 } from '../services/richClipboard';
 
-interface OpenNotesListPanelProps {
-  annotations: Annotation[];
-  documents: PdfDocument[];
-  mediaList: MediaAttachment[];
-  onLocateAnnotation: (annotation: Annotation) => void;
-  onOpenAnnotation: (annotation: Annotation) => void;
-  lang: Language;
-}
-
-// Keep VoiceOver repeat announcements distinct across consecutive copies
 let lastLiveCopyMsg = '';
 
 function escapeHtml(raw: string): string {
@@ -37,20 +28,76 @@ function escapeHtml(raw: string): string {
     .replace(/"/g, '&quot;');
 }
 
-export const OpenNotesListPanel: React.FC<OpenNotesListPanelProps> = ({
-  annotations,
-  documents,
-  mediaList,
-  onLocateAnnotation,
-  onOpenAnnotation,
-  lang
-}) => {
+export const StandaloneListReportPage: React.FC = () => {
+  const params = useMemo(() => new URLSearchParams(window.location.search), []);
+
+  const lang: Language = useMemo(() => {
+    const p = params.get('lang') || localStorage.getItem('picuah_lang');
+    return p === 'he' || p === 'en' || p === 'ru' ? p : 'ru';
+  }, [params]);
+
+  const initialProjectId = params.get('project') || '';
+  const initialStatus = (params.get('status') || 'open') as AnnotationStatus | 'all';
+  const sourceParam = params.get('source') || 'all';
+  const levelParam = params.get('level') || 'all';
+  const locParam = params.get('loc') || 'all';
+  const catParam = params.get('cat') || 'all';
+  const onlyWithMediaParam = params.get('media') === '1';
+
+  const [query, setQuery] = useState<string>(() => params.get('q') || '');
+  const [includeInProgress, setIncludeInProgress] = useState<boolean>(false);
+
   const t = translations[lang];
   const locale = lang === 'he' ? 'he-IL' : lang === 'ru' ? 'ru-RU' : 'en-GB';
   const timersRef = useRef<WeakMap<HTMLElement, number>>(new WeakMap());
 
-  const [query, setQuery] = useState<string>('');
-  const [showInProgress, setShowInProgress] = useState<boolean>(false);
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'he' ? 'rtl' : 'ltr';
+  }, [lang]);
+
+  useEffect(() => {
+    void seedInitialWorkspaceIfEmpty();
+  }, []);
+
+  const projects = useLiveQuery(() => db.projects.orderBy('updatedAt').reverse().toArray(), []) || [];
+  const activeProject = useMemo(
+    () => projects.find((p) => p.id === initialProjectId) || projects[0] || null,
+    [projects, initialProjectId]
+  );
+
+  useEffect(() => {
+    if (activeProject) {
+      document.title = `${activeProject.name} — ${t.openListTab}`;
+    }
+  }, [activeProject, t.openListTab]);
+
+  const documents =
+    useLiveQuery(
+      () =>
+        activeProject
+          ? db.documents.where('projectId').equals(activeProject.id).toArray()
+          : Promise.resolve([] as PdfDocument[]),
+      [activeProject?.id]
+    ) || [];
+
+  const annotations =
+    useLiveQuery(
+      () =>
+        activeProject
+          ? db.annotations.where('projectId').equals(activeProject.id).toArray()
+          : Promise.resolve([] as Annotation[]),
+      [activeProject?.id]
+    ) || [];
+
+  const mediaList =
+    useLiveQuery(
+      () =>
+        activeProject
+          ? db.media.where('projectId').equals(activeProject.id).toArray()
+          : Promise.resolve([] as MediaAttachment[]),
+      [activeProject?.id]
+    ) || [];
 
   const docById = useMemo(() => {
     const m = new Map<string, PdfDocument>();
@@ -71,8 +118,7 @@ export const OpenNotesListPanel: React.FC<OpenNotesListPanelProps> = ({
     return m;
   }, [mediaList]);
 
-  // Create revocable Blob URLs for all visible photos (and audio clips)
-  const photoUrls = useMemo(() => {
+  const mediaUrls = useMemo(() => {
     const m = new Map<string, string>();
     for (const item of mediaList) {
       if (item.type === 'photo' || item.type === 'audio') {
@@ -84,18 +130,17 @@ export const OpenNotesListPanel: React.FC<OpenNotesListPanelProps> = ({
 
   useEffect(() => {
     return () => {
-      for (const url of photoUrls.values()) {
+      for (const url of mediaUrls.values()) {
         URL.revokeObjectURL(url);
       }
     };
-  }, [photoUrls]);
+  }, [mediaUrls]);
 
   const inProgressCount = useMemo(
     () => annotations.filter((a) => a.status === 'in_progress').length,
     [annotations]
   );
 
-  // Accessible visual + screen-reader feedback on any copy button (modern-web-guidance copy-button)
   const flashCopyResult = (button: HTMLElement, ok: boolean) => {
     const tip = button.nextElementSibling as HTMLElement | null;
     const prevTimer = timersRef.current.get(button);
@@ -129,13 +174,46 @@ export const OpenNotesListPanel: React.FC<OpenNotesListPanelProps> = ({
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
 
-    const activeItems = annotations.filter((ann) => {
-      if (ann.status === 'open') return true;
-      if (showInProgress && ann.status === 'in_progress') return true;
-      return false;
+    const matching = annotations.filter((ann) => {
+      if (initialStatus === 'open') {
+        if (ann.status !== 'open' && !(includeInProgress && ann.status === 'in_progress')) {
+          return false;
+        }
+      } else if (initialStatus !== 'all' && ann.status !== initialStatus) {
+        return false;
+      }
+
+      if (sourceParam === '__project_notes__' && ann.documentId) return false;
+      if (
+        sourceParam !== 'all' &&
+        sourceParam !== '__project_notes__' &&
+        ann.documentId !== sourceParam
+      ) {
+        return false;
+      }
+
+      const doc = ann.documentId ? docById.get(ann.documentId) : undefined;
+      const effLevel = (ann.level || doc?.level || '').trim();
+      if (levelParam !== 'all' && effLevel !== levelParam) return false;
+
+      const axes = ann.axes || formatAxesLabel(ann.axisLetter, ann.axisNumber);
+      const pureLoc =
+        composeLocationLabel({
+          room: ann.room,
+          level: effLevel,
+          axes
+        }) || (ann.location || '').trim();
+
+      if (locParam !== 'all' && pureLoc !== locParam) return false;
+      if (catParam !== 'all' && (ann.category || '') !== catParam) return false;
+
+      const items = mediaByAnn.get(ann.id) || [];
+      if (onlyWithMediaParam && items.length === 0) return false;
+
+      return true;
     });
 
-    const enriched = activeItems.map((ann) => {
+    const enriched = matching.map((ann) => {
       const doc = ann.documentId ? docById.get(ann.documentId) : undefined;
       const planLabel = ann.documentId
         ? doc
@@ -143,7 +221,7 @@ export const OpenNotesListPanel: React.FC<OpenNotesListPanelProps> = ({
           : 'PDF'
         : '';
 
-      // Pure location ONLY (Room · Level · Axes) — never project name or "Объект"
+      // Pure location ONLY (Room · Level · Axes) — NO project name and NO "Объект"
       const effLevel = (ann.level || doc?.level || '').trim();
       const axes = ann.axes || formatAxesLabel(ann.axisLetter, ann.axisNumber);
       const pureLocation =
@@ -177,15 +255,15 @@ export const OpenNotesListPanel: React.FC<OpenNotesListPanelProps> = ({
       };
     });
 
-    const filtered = q
+    const textFiltered = q
       ? enriched.filter((r) => {
           const hay =
-            `${r.plainSummary} ${r.doc?.name || ''} ${r.ann.category || ''}`.toLowerCase();
+            `${r.plainSummary} ${r.doc?.name || ''} ${r.ann.category || ''} ${t.statuses[r.ann.status]}`.toLowerCase();
           return q.split(/\s+/).every((tok) => hay.includes(tok));
         })
       : enriched;
 
-    return filtered.sort((a, b) => {
+    return textFiltered.sort((a, b) => {
       const aHasDoc = Boolean(a.ann.documentId);
       const bHasDoc = Boolean(b.ann.documentId);
       if (aHasDoc !== bHasDoc) return aHasDoc ? -1 : 1;
@@ -196,9 +274,55 @@ export const OpenNotesListPanel: React.FC<OpenNotesListPanelProps> = ({
       }
       return a.ann.pinNumber - b.ann.pinNumber;
     });
-  }, [annotations, docById, mediaByAnn, query, showInProgress, t]);
+  }, [
+    annotations,
+    catParam,
+    docById,
+    includeInProgress,
+    initialStatus,
+    levelParam,
+    locParam,
+    mediaByAnn,
+    onlyWithMediaParam,
+    query,
+    sourceParam,
+    t
+  ]);
 
-  // Copy a single photo image (image/png) to clipboard
+  const scopeSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (initialStatus === 'open') {
+      parts.push(
+        includeInProgress
+          ? `${t.statuses.open} + ${t.statuses.in_progress}`
+          : t.statuses.open
+      );
+    } else if (initialStatus !== 'all') {
+      parts.push(t.statuses[initialStatus]);
+    }
+    if (sourceParam === '__project_notes__') {
+      parts.push(t.filterProjectNotesOnly);
+    } else if (sourceParam !== 'all') {
+      const d = docById.get(sourceParam);
+      if (d) parts.push(`${d.sheetCode} — ${d.name}`);
+    }
+    if (levelParam !== 'all') parts.push(`${t.levelLabel}: ${levelParam}`);
+    if (locParam !== 'all') parts.push(locParam);
+    if (catParam !== 'all') parts.push(catParam);
+    if (onlyWithMediaParam) parts.push(t.withMediaOnly);
+    return parts.join(' · ');
+  }, [
+    catParam,
+    docById,
+    includeInProgress,
+    initialStatus,
+    levelParam,
+    locParam,
+    onlyWithMediaParam,
+    sourceParam,
+    t
+  ]);
+
   const handleCopySinglePhoto = async (
     button: HTMLButtonElement,
     photoItem: MediaAttachment
@@ -207,14 +331,13 @@ export const OpenNotesListPanel: React.FC<OpenNotesListPanelProps> = ({
     flashCopyResult(button, ok);
   };
 
-  // Copy an entire single note (text + pure location + all embedded photos together!)
   const handleCopyWholeNote = async (
     button: HTMLButtonElement,
     row: (typeof rows)[number]
   ) => {
     const buildRichNoteHtml = async (): Promise<string> => {
       const embeds = await Promise.all(
-        row.photos.map((ph) => photoBlobToClipboardEmbed(ph.blob, 380))
+        row.photos.map((ph) => photoBlobToClipboardEmbed(ph.blob, 360))
       );
       const metaBits: string[] = [`<strong>#${row.ann.pinNumber}</strong>`];
       if (row.planLabel) metaBits.push(escapeHtml(row.planLabel));
@@ -242,7 +365,6 @@ export const OpenNotesListPanel: React.FC<OpenNotesListPanelProps> = ({
     flashCopyResult(button, ok);
   };
 
-  // Copy the ENTIRE HTML report table (all open notes + separate Location column + all photos!)
   const handleCopyEntireTable = async (button: HTMLButtonElement) => {
     const plainAll = rows.map((r, idx) => `${idx + 1}. ${r.plainSummary}`).join('\n');
 
@@ -270,6 +392,10 @@ export const OpenNotesListPanel: React.FC<OpenNotesListPanelProps> = ({
             <td style="border:1px solid #C5CFD8;padding:8px 10px;vertical-align:top;">
               ${escapeHtml(r.pureLocation || '—')}
             </td>
+            <td style="border:1px solid #C5CFD8;padding:8px 10px;vertical-align:top;font-size:12px;">
+              <div>${escapeHtml(new Date(r.ann.createdAt).toLocaleString(locale))}</div>
+              <div style="font-weight:600;margin-top:3px;">${escapeHtml(t.statuses[r.ann.status])}</div>
+            </td>
             <td style="border:1px solid #C5CFD8;padding:8px 10px;vertical-align:top;">
               <div style="white-space:pre-wrap;">${escapeHtml(r.bodyText)}</div>
               ${imgsHtml ? `<div style="margin-top:6px;">${imgsHtml}</div>` : ''}
@@ -283,6 +409,7 @@ export const OpenNotesListPanel: React.FC<OpenNotesListPanelProps> = ({
           <tr>
             <th style="border:1px solid #C5CFD8;background:#14202E;color:#FFFFFF;padding:8px 10px;text-align:left;width:96px;">#</th>
             <th style="border:1px solid #C5CFD8;background:#14202E;color:#FFFFFF;padding:8px 10px;text-align:left;width:170px;">${escapeHtml(t.noteLocationLabel)}</th>
+            <th style="border:1px solid #C5CFD8;background:#14202E;color:#FFFFFF;padding:8px 10px;text-align:left;width:140px;">${escapeHtml(t.createdLabel)} / ${escapeHtml(t.statusLabel)}</th>
             <th style="border:1px solid #C5CFD8;background:#14202E;color:#FFFFFF;padding:8px 10px;text-align:left;">${escapeHtml(t.remarkTextLabel)}</th>
           </tr>
         </thead>
@@ -294,80 +421,124 @@ export const OpenNotesListPanel: React.FC<OpenNotesListPanelProps> = ({
     flashCopyResult(button, ok);
   };
 
+  const nowFormatted = new Date().toLocaleString(locale);
+
   return (
-    <section className="open-list-section">
-      <search className="open-list-toolbar">
-        <div className="global-search-input-wrap compact-list-search">
-          <Search size={16} />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t.searchPlaceholder}
-            aria-label={t.searchPlaceholder}
-          />
-        </div>
-
-        {inProgressCount > 0 && (
-          <label className="checkbox-pill">
+    <main className="standalone-report-page">
+      <div className="standalone-report-sheet">
+        <search className="open-list-toolbar no-print">
+          <div className="global-search-input-wrap compact-list-search">
+            <Search size={16} />
             <input
-              type="checkbox"
-              checked={showInProgress}
-              onChange={(e) => setShowInProgress(e.target.checked)}
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t.searchPlaceholder}
+              aria-label={t.searchPlaceholder}
             />
-            <span>
-              {t.includeInProgress} ({inProgressCount})
-            </span>
-          </label>
-        )}
+          </div>
 
-        {rows.length > 0 && (
-          <span className="copy-wrap copy-all-wrap">
+          {initialStatus === 'open' && inProgressCount > 0 && (
+            <label className="checkbox-pill">
+              <input
+                type="checkbox"
+                checked={includeInProgress}
+                onChange={(e) => setIncludeInProgress(e.target.checked)}
+              />
+              <span>
+                {t.includeInProgress} ({inProgressCount})
+              </span>
+            </label>
+          )}
+
+          <div className="standalone-report-actions">
+            {rows.length > 0 && (
+              <span className="copy-wrap">
+                <button
+                  type="button"
+                  id="btn-copy-all-rows"
+                  className="btn-primary copy-trigger-btn is-copy-all"
+                  onClick={(e) => void handleCopyEntireTable(e.currentTarget)}
+                >
+                  <Copy size={15} className="copy-icon-default" aria-hidden="true" />
+                  <Check size={15} className="copy-icon-done" aria-hidden="true" />
+                  <span>{t.copyAllBtn}</span>
+                </button>
+                <span className="copy-tip" role="status" />
+              </span>
+            )}
+
             <button
               type="button"
-              className="btn-primary copy-trigger-btn is-copy-all"
-              onClick={(e) => void handleCopyEntireTable(e.currentTarget)}
+              className="btn-secondary-compact"
+              onClick={() => window.print()}
             >
-              <Copy size={15} className="copy-icon-default" aria-hidden="true" />
-              <Check size={15} className="copy-icon-done" aria-hidden="true" />
-              <span>{t.copyAllBtn}</span>
+              <Printer size={15} />
+              <span>PDF / Print</span>
             </button>
-            <span className="copy-tip" role="status" />
-          </span>
+          </div>
+        </search>
+
+        {activeProject && (
+          <header className="standalone-report-header">
+            <div>
+              <h1>
+                {activeProject.name} ({activeProject.code})
+              </h1>
+              <div className="standalone-report-meta">
+                {activeProject.location || '—'}
+                {activeProject.category ? ` | ${activeProject.category}` : ''}
+              </div>
+              {scopeSummary && (
+                <div className="standalone-report-scope">
+                  {t.reportFilterScopeLabel}: {scopeSummary}
+                </div>
+              )}
+            </div>
+            <div className="standalone-report-meta is-end">
+              <div>
+                <strong>{t.appTitle}</strong> — {t.openListTab}
+              </div>
+              <div className="mono-text">{nowFormatted}</div>
+              <div>
+                {t.pinsCount}: <strong>{rows.length}</strong>
+              </div>
+            </div>
+          </header>
         )}
-      </search>
 
-      {rows.length === 0 ? (
-        <div className="empty-register-box">{t.noOpenRemarks}</div>
-      ) : (
-        <div
-          tabIndex={0}
-          role="region"
-          aria-label={t.openListTab}
-          className="report-html-table-wrap"
-        >
-          <table
-            className="report-html-table"
-            style={
-              {
-                '--col-loc': `"${t.noteLocationLabel}"`,
-                '--col-text': `"${t.remarkTextLabel}"`
-              } as React.CSSProperties
-            }
+        {rows.length === 0 ? (
+          <div className="empty-register-box">{t.noOpenRemarks}</div>
+        ) : (
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label={t.openListTab}
+            className="report-html-table-wrap"
           >
-            <thead>
-              <tr>
-                <th className="col-pin">#</th>
-                <th className="col-loc">{t.noteLocationLabel}</th>
-                <th className="col-body">{t.remarkTextLabel}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => {
-                const isProjectNote = !row.ann.documentId;
-
-                return (
-                  <tr key={row.ann.id}>
+            <table
+              id="remarks-html-table"
+              className="report-html-table"
+              style={
+                {
+                  '--col-loc': `"${t.noteLocationLabel}"`,
+                  '--col-text': `"${t.remarkTextLabel}"`
+                } as React.CSSProperties
+              }
+            >
+              <thead>
+                <tr>
+                  <th className="col-pin">#</th>
+                  <th className="col-loc">{t.noteLocationLabel}</th>
+                  <th className="col-time">
+                    {t.createdLabel} / {t.statusLabel}
+                  </th>
+                  <th className="col-body">{t.remarkTextLabel}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.ann.id} className="remark-tr">
                     <th scope="row" className="cell-pin">
                       <div className="cell-pin-top">
                         <span className={`pin-pill status-${row.ann.status}`}>
@@ -377,41 +548,25 @@ export const OpenNotesListPanel: React.FC<OpenNotesListPanelProps> = ({
                           <span className="cell-plan-code mono-text">{row.planLabel}</span>
                         )}
                       </div>
-
-                      <div className="cell-pin-nav">
-                        {!isProjectNote && (
-                          <button
-                            type="button"
-                            className="btn-list-nav"
-                            onClick={() => onLocateAnnotation(row.ann)}
-                            title={t.jumpToPin}
-                          >
-                            <LocateFixed size={13} aria-hidden="true" />
-                            <span>{t.jumpToPin}</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="btn-list-card"
-                          onClick={() => onOpenAnnotation(row.ann)}
-                          aria-label={`${t.openNoteCardBtn} #${row.ann.pinNumber}`}
-                          title={t.openNoteCardBtn}
-                        >
-                          <FileText size={13} aria-hidden="true" />
-                          <span>{t.openNoteCardBtn}</span>
-                        </button>
-                      </div>
                     </th>
 
-                    <td className="cell-loc">{row.pureLocation || '—'}</td>
+                    <td className="cell-loc col-loc-cell">{row.pureLocation || '—'}</td>
+
+                    <td className="cell-time">
+                      <div className="mono-text report-cell-date">
+                        {new Date(row.ann.createdAt).toLocaleString(locale)}
+                      </div>
+                      <div className="report-cell-status">{t.statuses[row.ann.status]}</div>
+                    </td>
 
                     <td className="cell-body">
                       <div className="cell-body-header">
                         <div className="report-remark-text">{row.bodyText}</div>
 
-                        <span className="copy-wrap note-copy-wrap">
+                        <span className="copy-wrap note-copy-wrap no-print">
                           <button
                             type="button"
+                            data-copy-row="1"
                             className="copy-trigger-btn note-copy-all-btn"
                             onClick={(e) => void handleCopyWholeNote(e.currentTarget, row)}
                           >
@@ -426,7 +581,7 @@ export const OpenNotesListPanel: React.FC<OpenNotesListPanelProps> = ({
                       {row.photos.length > 0 && (
                         <div className="report-html-photos-grid">
                           {row.photos.map((ph) => {
-                            const url = photoUrls.get(ph.id);
+                            const url = mediaUrls.get(ph.id);
                             if (!url) return null;
                             const timeStr = new Date(ph.createdAt).toLocaleString(locale);
 
@@ -444,13 +599,14 @@ export const OpenNotesListPanel: React.FC<OpenNotesListPanelProps> = ({
                                       alt={ph.fileName}
                                       width={168}
                                       height={118}
-                                      className="report-html-photo-img"
+                                      className="report-html-photo-img note-photo-img"
                                     />
                                   </a>
 
-                                  <span className="copy-wrap photo-copy-wrap">
+                                  <span className="copy-wrap photo-copy-wrap no-print">
                                     <button
                                       type="button"
+                                      data-copy-photo="1"
                                       className="copy-trigger-btn photo-copy-mini-btn"
                                       aria-label={t.copyPhotoLabel}
                                       title={t.copyPhotoLabel}
@@ -480,9 +636,9 @@ export const OpenNotesListPanel: React.FC<OpenNotesListPanelProps> = ({
                       )}
 
                       {(row.audios.length > 0 || row.videoCount > 0) && (
-                        <div className="report-extra-media-row">
+                        <div className="report-extra-media-row no-print">
                           {row.audios.map((aud) => {
-                            const url = photoUrls.get(aud.id);
+                            const url = mediaUrls.get(aud.id);
                             if (!url) return null;
                             return (
                               <div key={aud.id} className="remark-inline-audio-wrap">
@@ -500,12 +656,12 @@ export const OpenNotesListPanel: React.FC<OpenNotesListPanelProps> = ({
                       )}
                     </td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </main>
   );
 };

@@ -16,7 +16,6 @@ import {
   FolderOpen,
   FolderPlus,
   Layers,
-  List,
   ListChecks,
   MapPin,
   Mic,
@@ -71,7 +70,6 @@ import { SmartComboField } from './components/SmartComboField';
 import { QuickCaptureOverlay, QuickCaptureSession } from './components/QuickCaptureOverlay';
 import { CloudSyncDialog } from './components/CloudSyncDialog';
 import { GlobalRemarksPanel } from './components/GlobalRemarksPanel';
-import { OpenNotesListPanel } from './components/OpenNotesListPanel';
 import { LocationsDialog } from './components/LocationsDialog';
 import { ModalDialog } from './components/ModalDialog';
 
@@ -94,7 +92,7 @@ export const App: React.FC = () => {
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [activeDocumentId, setActiveDocumentId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const [activeTab, setActiveTab] = useState<'drawings' | 'remarks' | 'list'>('drawings');
+  const [activeTab, setActiveTab] = useState<'drawings' | 'remarks'>('drawings');
   const [globalSearch, setGlobalSearch] = useState<string>('');
   const [activeWalkLocation, setActiveWalkLocation] = useState<string>('');
 
@@ -1283,17 +1281,7 @@ export const App: React.FC = () => {
     }
   };
 
-  const openAnnotationsCount = useMemo(
-    () => projectAnnotations.filter((a) => a.status === 'open').length,
-    [projectAnnotations]
-  );
-
-  const backHubLabel =
-    activeTab === 'list'
-      ? t.openListTab
-      : activeTab === 'remarks'
-        ? t.allRemarks
-        : t.backToDrawings;
+  const backHubLabel = activeTab === 'remarks' ? t.allRemarks : t.backToDrawings;
   const formatBytes = (bytes: number) => {
     if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -1862,16 +1850,6 @@ export const App: React.FC = () => {
                 <span>{t.allRemarks}</span>
                 <span className="tab-count mono-text">{projectAnnotations.length}</span>
               </button>
-
-              <button
-                type="button"
-                className={`reg-tab ${activeTab === 'list' ? 'is-active' : ''}`}
-                onClick={() => setActiveTab('list')}
-              >
-                <List size={16} />
-                <span>{t.openListTab}</span>
-                <span className="tab-count is-open-count mono-text">{openAnnotationsCount}</span>
-              </button>
             </div>
 
             {activeTab === 'drawings' && isDesktop && (
@@ -1996,21 +1974,9 @@ export const App: React.FC = () => {
                 })}
               </div>
             )
-          ) : activeTab === 'list' ? (
-            <OpenNotesListPanel
-              annotations={projectAnnotations}
-              documents={documents}
-              mediaList={projectMedia}
-              onLocateAnnotation={handleLocateFromSearch}
-              onOpenAnnotation={(ann) => {
-                unsavedProjectNoteIdRef.current = null;
-                setSelectedAnnotationId(ann.id);
-                setIsAnnotationSheetOpen(true);
-              }}
-              lang={lang}
-            />
           ) : (
             <GlobalRemarksPanel
+              projectId={activeProject?.id || ''}
               annotations={projectAnnotations}
               documents={documents}
               mediaList={projectMedia}
