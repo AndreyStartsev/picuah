@@ -21,6 +21,8 @@ import {
   getLocationFullLabel,
   getLocationLevel,
   getLocationRoom,
+  normalizeAxisLetter,
+  normalizeAxisNumber,
   ParsedLocationEntry,
   parseLocationsFile
 } from '../services/locationParser';
@@ -218,12 +220,14 @@ export const LocationsDialog: React.FC<LocationsDialogProps> = ({
 
     const cleanRoom = newRoom.trim() || undefined;
     const cleanLevel = newLevel.trim() || undefined;
-    const cleanAxes = formatAxesLabel(newAxisLetter, newAxisNumber) || undefined;
+    const normLet = normalizeAxisLetter(newAxisLetter);
+    const normNum = normalizeAxisNumber(newAxisNumber);
+    const cleanAxes = formatAxesLabel(normLet, normNum) || undefined;
     const composed = composeLocationLabel({
       room: cleanRoom,
       level: cleanLevel,
-      axisLetter: newAxisLetter || undefined,
-      axisNumber: newAxisNumber || undefined,
+      axisLetter: normLet,
+      axisNumber: normNum,
       axes: cleanAxes
     });
     if (!composed) return;
@@ -234,8 +238,8 @@ export const LocationsDialog: React.FC<LocationsDialogProps> = ({
         room: cleanRoom,
         level: cleanLevel,
         floor: cleanLevel,
-        axisLetter: newAxisLetter || undefined,
-        axisNumber: newAxisNumber || undefined,
+        axisLetter: normLet,
+        axisNumber: normNum,
         axes: cleanAxes,
         tags: [],
         checked: true

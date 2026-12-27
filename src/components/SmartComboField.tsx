@@ -1,10 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import {
-  DOUBLE_LETTER_AXIS_GROUPS,
-  NUMERIC_AXES,
-  SINGLE_LETTER_AXES
-} from '../services/locationParser';
+import { normalizeAxisNumber } from '../services/locationParser';
 
 interface SmartComboFieldProps {
   id?: string;
@@ -126,7 +122,7 @@ interface AxesSelectPairProps {
 }
 
 /**
- * Paired structural grid axis selectors: Letter axis (A..ZZ) and Numeric axis (01..99), both optional.
+ * Paired structural grid axis inputs: Letter axis (A..ZZ) and Numeric axis (01..99), both optional.
  */
 export const AxesSelectPair: React.FC<AxesSelectPairProps> = ({
   idPrefix = 'axes',
@@ -138,50 +134,54 @@ export const AxesSelectPair: React.FC<AxesSelectPairProps> = ({
 }) => {
   return (
     <div className="axes-pair-row" dir="ltr">
-      <select
+      <input
         id={`${idPrefix}-letter`}
-        className={`field-select mono-text ${compact ? 'compact' : ''}`}
+        type="text"
+        inputMode="text"
+        autoCapitalize="characters"
+        autoComplete="off"
+        spellCheck={false}
+        maxLength={4}
+        className={`field-input mono-text axis-code-input ${compact ? 'compact' : ''}`}
         value={axisLetter}
+        placeholder="A–ZZ"
         aria-label="Axis A–ZZ"
-        onChange={(e) => onChangeLetter(e.target.value)}
-      >
-        <option value="">A–ZZ</option>
-        <optgroup label="A–Z">
-          {SINGLE_LETTER_AXES.map((ax) => (
-            <option key={ax} value={ax}>
-              {ax}
-            </option>
-          ))}
-        </optgroup>
-        {DOUBLE_LETTER_AXIS_GROUPS.map((grp) => (
-          <optgroup key={grp.label} label={grp.label}>
-            {grp.items.map((ax) => (
-              <option key={ax} value={ax}>
-                {ax}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-      </select>
+        onChange={(e) => {
+          const cleaned = e.target.value
+            .replace(/[^A-Za-zА-Яа-яЁёא-ת']/g, '')
+            .toUpperCase()
+            .slice(0, 4);
+          onChangeLetter(cleaned);
+        }}
+      />
 
       <span className="axes-sep mono-text" aria-hidden="true">
         /
       </span>
 
-      <select
+      <input
         id={`${idPrefix}-number`}
-        className={`field-select mono-text ${compact ? 'compact' : ''}`}
+        type="text"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        autoComplete="off"
+        maxLength={3}
+        className={`field-input mono-text axis-code-input ${compact ? 'compact' : ''}`}
         value={axisNumber}
+        placeholder="01–99"
         aria-label="Axis 01–99"
-        onChange={(e) => onChangeNumber(e.target.value)}
-      >
-        <option value="">01–99</option>
-        {NUMERIC_AXES.map((num) => (
-          <option key={num} value={num}>
-            {num}
-          </option>
-        ))}
-      </select>
+        onChange={(e) => {
+          const digits = e.target.value.replace(/\D/g, '').slice(0, 3);
+          onChangeNumber(digits);
+        }}
+        onBlur={() => {
+          if (!axisNumber) return;
+          const normalized = normalizeAxisNumber(axisNumber) || '';
+          if (normalized !== axisNumber) {
+            onChangeNumber(normalized);
+          }
+        }}
+      />
     </div>
   );
 };

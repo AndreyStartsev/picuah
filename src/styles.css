@@ -1638,12 +1638,24 @@ button {
   align-items: center;
   gap: 6px;
   inline-size: 100%;
+  max-inline-size: 210px;
   min-inline-size: 0;
 }
 
+.axes-pair-row .field-input,
 .axes-pair-row .field-select {
   flex: 1 1 0;
   min-inline-size: 0;
+}
+
+.axis-code-input {
+  text-align: center;
+  font-weight: 600;
+}
+
+.axis-code-input::placeholder {
+  font-weight: 400;
+  color: var(--ink-muted);
 }
 
 .axes-sep {

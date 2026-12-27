@@ -29,6 +29,8 @@ import {
   getLocationGroupLabel,
   getLocationLevel,
   getLocationRoom,
+  normalizeAxisLetter,
+  normalizeAxisNumber,
   parseAxesString
 } from '../services/locationParser';
 import {
@@ -219,12 +221,14 @@ export const AnnotationEditor: React.FC<AnnotationEditorProps> = ({
   ): AnnotationSavePatch => {
     const cleanRoom = nextRoom.trim();
     const cleanLevel = nextLevel.trim();
-    const cleanAxes = formatAxesLabel(nextLet, nextNum);
+    const normLet = normalizeAxisLetter(nextLet);
+    const normNum = normalizeAxisNumber(nextNum);
+    const cleanAxes = formatAxesLabel(normLet, normNum);
     const composed = composeLocationLabel({
       room: cleanRoom,
       level: cleanLevel,
-      axisLetter: nextLet,
-      axisNumber: nextNum,
+      axisLetter: normLet,
+      axisNumber: normNum,
       axes: cleanAxes
     });
     return {
@@ -232,8 +236,8 @@ export const AnnotationEditor: React.FC<AnnotationEditorProps> = ({
       location: composed,
       room: cleanRoom || undefined,
       level: cleanLevel || undefined,
-      axisLetter: nextLet || undefined,
-      axisNumber: nextNum || undefined,
+      axisLetter: normLet,
+      axisNumber: normNum,
       axes: cleanAxes || undefined,
       status: nextStatus,
       category: projectCategory

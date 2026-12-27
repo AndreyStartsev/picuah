@@ -1,40 +1,24 @@
 import { LocationItem } from '../types';
 
 // ============================================================================
-// Structural Grid Axes Generators: A..ZZ (702) and 01..99 (99)
+// Structural Grid Axes Normalizers: Letter axis (A..ZZ / А..Я) & Numeric axis (01..99)
 // ============================================================================
 
-export const SINGLE_LETTER_AXES: string[] = Array.from({ length: 26 }, (_, i) =>
-  String.fromCharCode(65 + i)
-);
-
-export const DOUBLE_LETTER_AXIS_GROUPS: Array<{ label: string; items: string[] }> =
-  SINGLE_LETTER_AXES.map((first) => ({
-    label: `${first}A–${first}Z`,
-    items: SINGLE_LETTER_AXES.map((second) => `${first}${second}`)
-  }));
-
-export const NUMERIC_AXES: string[] = Array.from({ length: 99 }, (_, i) =>
-  String(i + 1).padStart(2, '0')
-);
-
-const VALID_LETTER_SET = new Set<string>([
-  ...SINGLE_LETTER_AXES,
-  ...DOUBLE_LETTER_AXIS_GROUPS.flatMap((g) => g.items)
-]);
-
 export function normalizeAxisLetter(raw?: string): string | undefined {
-  const clean = (raw || '').trim().toUpperCase();
+  const clean = (raw || '')
+    .replace(/[^A-Za-zА-Яа-яЁёא-ת']/g, '')
+    .trim()
+    .toUpperCase();
   if (!clean) return undefined;
-  return VALID_LETTER_SET.has(clean) ? clean : undefined;
+  return clean.slice(0, 4);
 }
 
 export function normalizeAxisNumber(raw?: string | number): string | undefined {
   const clean = String(raw ?? '').trim();
-  if (!clean || !/^\d{1,2}$/.test(clean)) return undefined;
+  if (!clean || !/^\d{1,3}$/.test(clean)) return undefined;
   const num = Number(clean);
-  if (num < 1 || num > 99) return undefined;
-  return String(num).padStart(2, '0');
+  if (num < 1) return undefined;
+  return num < 10 ? String(num).padStart(2, '0') : String(num);
 }
 
 export function formatAxesLabel(axisLetter?: string, axisNumber?: string): string {
@@ -54,7 +38,7 @@ export function parseAxesString(raw?: string): {
   const s = (raw || '').trim().toUpperCase();
   if (!s) return {};
 
-  const match = s.match(/^([A-Z]{1,2})?(?:\s*[/\-:,·\s]\s*)?(\d{1,2})?$/);
+  const match = s.match(/^([A-ZА-ЯЁא-ת']{1,4})?(?:\s*[/\-:,·\s]\s*)?(\d{1,3})?$/);
   if (!match) return {};
 
   const axisLetter = normalizeAxisLetter(match[1]);
