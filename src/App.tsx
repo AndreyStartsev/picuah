@@ -15,6 +15,7 @@ import {
   FileUp,
   FolderOpen,
   FolderPlus,
+  Layers,
   ListChecks,
   MapPin,
   Mic,
@@ -50,12 +51,22 @@ import {
   importProjectPortableBundle
 } from './services/cloudSync';
 import {
+  composeLocationLabel,
+  formatAxesLabel,
   getLocationFullLabel,
   getLocationGroupLabel,
+  getLocationLevel,
+  getLocationRoom,
+  parseAxesString,
   parseLocationsFile
 } from './services/locationParser';
 import { PdfBlueprintViewer, QuickPinAction } from './components/PdfBlueprintViewer';
-import { AnnotationEditor, AnnotationSheet } from './components/AnnotationSheet';
+import {
+  AnnotationEditor,
+  AnnotationSavePatch,
+  AnnotationSheet
+} from './components/AnnotationSheet';
+import { SmartComboField } from './components/SmartComboField';
 import { QuickCaptureOverlay, QuickCaptureSession } from './components/QuickCaptureOverlay';
 import { CloudSyncDialog } from './components/CloudSyncDialog';
 import { GlobalRemarksPanel } from './components/GlobalRemarksPanel';
@@ -289,10 +300,10 @@ export const App: React.FC = () => {
       const grp = getLocationGroupLabel(loc);
       if (grp) {
         const arr = grouped.get(grp) || [];
-        arr.push({ value: full, label: loc.name });
+        arr.push({ value: full, label: full });
         grouped.set(grp, arr);
       } else {
-        ungrouped.push({ value: full, label: loc.name });
+        ungrouped.push({ value: full, label: full });
       }
     }
 
@@ -398,6 +409,129 @@ export const App: React.FC = () => {
     return map;
   }, [projectMedia]);
 
+  // Distinct known Levels and Rooms across locations directory, loaded plans, and project notes
+  const knownLevels = useMemo(() => {
+    const set = new Set<string>();
+    for (const loc of allLocations) {
+      const lvl = getLocationLevel(loc);
+      if (lvl) set.add(lvl);
+    }
+    for (const d of documents) {
+      if (d.level && d.level.trim()) set.add(d.level.trim());
+    }
+    for (const ann of projectAnnotations) {
+      if (ann.level && ann.level.trim()) set.add(ann.level.trim());
+    }
+    return Array.from(set).sort();
+  }, [allLocations, documents, projectAnnotations]);
+
+  const knownRooms = useMemo(() => {
+    const set = new Set<string>();
+    for (const loc of allLocations) {
+      const rm = getLocationRoom(loc);
+      if (rm) set.add(rm);
+    }
+    for (const ann of projectAnnotations) {
+      if (ann.room && ann.room.trim()) set.add(ann.room.trim());
+    }
+    return Array.from(set).sort();
+  }, [allLocations, projectAnnotations]);
+
+  // Resolve initial location components for a newly created note (plan level + active walk location)
+  const buildNewNoteLocationDefaults = (doc?: PdfDocument | null) => {
+    const docLevel = doc?.level?.trim() || '';
+    const walkRaw = activeWalkLocation.trim();
+    const matchedWalk = walkRaw
+      ? allLocations.find((l) => getLocationFullLabel(l) === walkRaw || l.name === walkRaw)
+      : undefined;
+
+    if (doc) {
+      const walkLvl = matchedWalk ? getLocationLevel(matchedWalk) : '';
+      const walkCompatible = Boolean(matchedWalk && (!docLevel || !walkLvl || walkLvl === docLevel));
+      const room = walkCompatible ? getLocationRoom(matchedWalk!) || undefined : undefined;
+      const level = (docLevel || walkLvl) || undefined;
+      const parsedAx = walkCompatible
+        ? matchedWalk!.axisLetter || matchedWalk!.axisNumber
+          ? { axisLetter: matchedWalk!.axisLetter, axisNumber: matchedWalk!.axisNumber }
+          : parseAxesString(matchedWalk!.axes)
+        : {};
+      const axes = formatAxesLabel(parsedAx.axisLetter, parsedAx.axisNumber) || undefined;
+      const location =
+        composeLocationLabel({
+          room,
+          level,
+          axisLetter: parsedAx.axisLetter,
+          axisNumber: parsedAx.axisNumber,
+          axes
+        }) || undefined;
+      return {
+        location,
+        room,
+        level,
+        axisLetter: parsedAx.axisLetter,
+        axisNumber: parsedAx.axisNumber,
+        axes
+      };
+    }
+
+    if (matchedWalk) {
+      const room = getLocationRoom(matchedWalk) || undefined;
+      const level = getLocationLevel(matchedWalk) || undefined;
+      const parsedAx =
+        matchedWalk.axisLetter || matchedWalk.axisNumber
+          ? { axisLetter: matchedWalk.axisLetter, axisNumber: matchedWalk.axisNumber }
+          : parseAxesString(matchedWalk.axes);
+      const axes = formatAxesLabel(parsedAx.axisLetter, parsedAx.axisNumber) || undefined;
+      const location =
+        composeLocationLabel({
+          room,
+          level,
+          axisLetter: parsedAx.axisLetter,
+          axisNumber: parsedAx.axisNumber,
+          axes
+        }) ||
+        walkRaw ||
+        undefined;
+      return {
+        location,
+        room,
+        level,
+        axisLetter: parsedAx.axisLetter,
+        axisNumber: parsedAx.axisNumber,
+        axes
+      };
+    }
+
+    return walkRaw
+      ? {
+          location: walkRaw,
+          room: walkRaw,
+          level: undefined,
+          axisLetter: undefined,
+          axisNumber: undefined,
+          axes: undefined
+        }
+      : {
+          location: undefined,
+          room: undefined,
+          level: undefined,
+          axisLetter: undefined,
+          axisNumber: undefined,
+          axes: undefined
+        };
+  };
+
+  const handleDocumentLevelChange = async (docId: string, nextLevel: string) => {
+    const clean = nextLevel.trim();
+    await db.documents.update(docId, {
+      level: clean || undefined,
+      syncState: 'pending'
+    });
+    if (activeProject) {
+      await db.projects.update(activeProject.id, { updatedAt: Date.now() });
+    }
+  };
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     window.setTimeout(() => {
@@ -498,8 +632,13 @@ export const App: React.FC = () => {
       if (existing) {
         const mergedTags = Array.from(new Set([...(existing.tags || []), ...entry.tags]));
         await db.locations.update(existing.id, {
+          room: entry.room ?? existing.room,
+          level: entry.level ?? entry.floor ?? existing.level,
+          floor: entry.level ?? entry.floor ?? existing.floor,
+          axisLetter: entry.axisLetter ?? existing.axisLetter,
+          axisNumber: entry.axisNumber ?? existing.axisNumber,
+          axes: entry.axes ?? existing.axes,
           building: entry.building || existing.building,
-          floor: entry.floor || existing.floor,
           zone: entry.zone || existing.zone,
           tags: mergedTags
         });
@@ -507,8 +646,13 @@ export const App: React.FC = () => {
         const created: LocationItem = {
           id: generateId('loc'),
           name: entry.name,
+          room: entry.room,
+          level: entry.level ?? entry.floor,
+          floor: entry.level ?? entry.floor,
+          axisLetter: entry.axisLetter,
+          axisNumber: entry.axisNumber,
+          axes: entry.axes,
           building: entry.building,
-          floor: entry.floor,
           zone: entry.zone,
           tags: entry.tags,
           createdAt: now + i
@@ -676,6 +820,7 @@ export const App: React.FC = () => {
     const pinNumber = maxPin + 1;
     const annId = generateId('ann');
 
+    const locDefaults = buildNewNoteLocationDefaults(activeDocument);
     const newAnn: Annotation = {
       id: annId,
       projectId: activeProject.id,
@@ -685,7 +830,7 @@ export const App: React.FC = () => {
       xPercent: coords.xPercent,
       yPercent: coords.yPercent,
       text: '',
-      location: activeWalkLocation || undefined,
+      ...locDefaults,
       category: activeProject.category || '',
       status: 'open',
       createdAt: now,
@@ -731,6 +876,7 @@ export const App: React.FC = () => {
     const noteNumber = maxNum + 1;
     const noteId = generateId('note');
 
+    const locDefaults = buildNewNoteLocationDefaults(null);
     const newNote: Annotation = {
       id: noteId,
       projectId: activeProject.id,
@@ -740,7 +886,7 @@ export const App: React.FC = () => {
       xPercent: 0,
       yPercent: 0,
       text: '',
-      location: activeWalkLocation || undefined,
+      ...locDefaults,
       category: activeProject.category || '',
       status: 'open',
       createdAt: now,
@@ -799,6 +945,7 @@ export const App: React.FC = () => {
     const projectOnlyNotes = projectAnnotations.filter((a) => !a.documentId);
     const maxNum = projectOnlyNotes.reduce((max, a) => Math.max(max, a.pinNumber), 0);
     const now = Date.now();
+    const locDefaults = buildNewNoteLocationDefaults(null);
     const newNote: Annotation = {
       id: generateId('note'),
       projectId: activeProject.id,
@@ -808,7 +955,7 @@ export const App: React.FC = () => {
       xPercent: 0,
       yPercent: 0,
       text: '',
-      location: activeWalkLocation || undefined,
+      ...locDefaults,
       category: activeProject.category || '',
       status: 'open',
       createdAt: now,
@@ -852,6 +999,7 @@ export const App: React.FC = () => {
 
     const maxPin = documentAnnotations.reduce((max, a) => Math.max(max, a.pinNumber), 0);
     const now = Date.now();
+    const locDefaults = buildNewNoteLocationDefaults(activeDocument);
     const newAnn: Annotation = {
       id: generateId('ann'),
       projectId: activeProject.id,
@@ -861,7 +1009,7 @@ export const App: React.FC = () => {
       xPercent,
       yPercent,
       text: '',
-      location: activeWalkLocation || undefined,
+      ...locDefaults,
       category: activeProject.category || '',
       status: 'open',
       createdAt: now,
@@ -893,6 +1041,7 @@ export const App: React.FC = () => {
     const projectOnlyNotes = projectAnnotations.filter((a) => !a.documentId);
     const maxNum = projectOnlyNotes.reduce((max, a) => Math.max(max, a.pinNumber), 0);
     const now = Date.now();
+    const locDefaults = buildNewNoteLocationDefaults(null);
     const newNote: Annotation = {
       id: generateId('note'),
       projectId: activeProject.id,
@@ -902,7 +1051,7 @@ export const App: React.FC = () => {
       xPercent: 0,
       yPercent: 0,
       text: '',
-      location: activeWalkLocation || undefined,
+      ...locDefaults,
       category: activeProject.category || '',
       status: 'open',
       createdAt: now,
@@ -917,15 +1066,7 @@ export const App: React.FC = () => {
     setIsAnnotationSheetOpen(true);
   };
 
-  const handleSaveAnnotation = async (
-    id: string,
-    patch: {
-      text: string;
-      location?: string;
-      status: AnnotationStatus;
-      category: AnnotationCategory;
-    }
-  ) => {
+  const handleSaveAnnotation = async (id: string, patch: AnnotationSavePatch) => {
     if (unsavedProjectNoteIdRef.current === id) {
       unsavedProjectNoteIdRef.current = null;
     }
@@ -1187,6 +1328,7 @@ export const App: React.FC = () => {
                   {documents.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.sheetCode} — {d.name}
+                      {d.level ? ` (${d.level})` : ''}
                     </option>
                   ))}
                 </select>
@@ -1371,6 +1513,10 @@ export const App: React.FC = () => {
         >
           <PdfBlueprintViewer
             document={activeDocument}
+            knownLevels={knownLevels}
+            onChangeDocumentLevel={(nextLvl) =>
+              void handleDocumentLevelChange(activeDocument.id, nextLvl)
+            }
             annotations={documentAnnotations}
             mediaCountByAnnotation={mediaCountByAnnotation}
             selectedAnnotationId={selectedAnnotationId}
@@ -1458,6 +1604,8 @@ export const App: React.FC = () => {
                     annotation={selectedDocAnnotation}
                     projectCategory={activeProject?.category || ''}
                     allLocations={allLocations}
+                    knownLevels={knownLevels}
+                    knownRooms={knownRooms}
                     checkedLocations={activeProject?.checkedLocations || []}
                     onOpenLocationsConfig={() => setIsLocationsOpen(true)}
                     mediaItems={selectedAnnotationMedia}
@@ -1767,6 +1915,22 @@ export const App: React.FC = () => {
                       </div>
 
                       <div className="sheet-stats-cell">
+                        <div
+                          className="plan-level-inline"
+                          onClick={(e) => e.stopPropagation()}
+                          title={t.levelLabel}
+                        >
+                          <Layers size={13} className="level-icon-muted" aria-hidden="true" />
+                          <SmartComboField
+                            value={doc.level || ''}
+                            options={knownLevels}
+                            placeholder={t.levelLabel}
+                            customOptionLabel={t.customValueOption}
+                            compact
+                            className="plan-row-level-combo"
+                            onChange={(val) => void handleDocumentLevelChange(doc.id, val)}
+                          />
+                        </div>
                         <span className="pins-stat-pill">
                           <strong>{docPins.length}</strong> {t.pinsCount}
                         </span>
@@ -2054,6 +2218,8 @@ export const App: React.FC = () => {
         annotation={selectedAnnotation}
         projectCategory={activeProject?.category || ''}
         allLocations={allLocations}
+        knownLevels={knownLevels}
+        knownRooms={knownRooms}
         checkedLocations={activeProject?.checkedLocations || []}
         onOpenLocationsConfig={() => setIsLocationsOpen(true)}
         mediaItems={selectedAnnotationMedia}
@@ -2069,6 +2235,8 @@ export const App: React.FC = () => {
         open={isLocationsOpen}
         onClose={() => setIsLocationsOpen(false)}
         allLocations={allLocations}
+        knownLevels={knownLevels}
+        knownRooms={knownRooms}
         checkedLocations={activeProject?.checkedLocations || []}
         onChangeCheckedLocations={handleCheckedLocationsChange}
         onToast={showToast}

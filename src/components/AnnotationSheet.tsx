@@ -23,8 +23,13 @@ import {
 } from '../types';
 import { translations } from '../i18n/translations';
 import {
+  composeLocationLabel,
+  formatAxesLabel,
   getLocationFullLabel,
-  getLocationGroupLabel
+  getLocationGroupLabel,
+  getLocationLevel,
+  getLocationRoom,
+  parseAxesString
 } from '../services/locationParser';
 import {
   AutocompleteSuggestion,
@@ -33,12 +38,27 @@ import {
   recordRemarkIntoTemplates,
   searchRemarkSuggestions
 } from '../db/database';
+import { AxesSelectPair, SmartComboField } from './SmartComboField';
 import { ModalDialog } from './ModalDialog';
+
+export interface AnnotationSavePatch {
+  text: string;
+  location?: string;
+  room?: string;
+  level?: string;
+  axisLetter?: string;
+  axisNumber?: string;
+  axes?: string;
+  status: AnnotationStatus;
+  category: AnnotationCategory;
+}
 
 export interface AnnotationEditorProps {
   annotation: Annotation | null;
   projectCategory: AnnotationCategory;
   allLocations: LocationItem[];
+  knownLevels: string[];
+  knownRooms: string[];
   checkedLocations: string[];
   onOpenLocationsConfig: () => void;
   mediaItems: MediaAttachment[];
@@ -48,12 +68,7 @@ export interface AnnotationEditorProps {
   onClose?: () => void;
   onSaveAnnotation: (
     id: string,
-    patch: {
-      text: string;
-      location?: string;
-      status: AnnotationStatus;
-      category: AnnotationCategory;
-    },
+    patch: AnnotationSavePatch,
     pinAsTemplate: boolean
   ) => Promise<void>;
   onDeleteAnnotation: (id: string) => Promise<void>;
@@ -64,6 +79,8 @@ interface AnnotationSheetProps {
   annotation: Annotation | null;
   projectCategory: AnnotationCategory;
   allLocations: LocationItem[];
+  knownLevels: string[];
+  knownRooms: string[];
   checkedLocations: string[];
   onOpenLocationsConfig: () => void;
   mediaItems: MediaAttachment[];
@@ -76,10 +93,69 @@ interface AnnotationSheetProps {
 
 const STATUSES: AnnotationStatus[] = ['open', 'in_progress', 'resolved'];
 
+function resolveInitialLocationParts(
+  ann: Annotation,
+  allLocations: LocationItem[]
+): {
+  room: string;
+  level: string;
+  axisLetter: string;
+  axisNumber: string;
+} {
+  const hasExplicitParts = Boolean(
+    ann.room !== undefined ||
+      ann.level !== undefined ||
+      ann.axisLetter !== undefined ||
+      ann.axisNumber !== undefined ||
+      ann.axes !== undefined
+  );
+
+  if (hasExplicitParts) {
+    const parsedAx =
+      ann.axisLetter || ann.axisNumber
+        ? { axisLetter: ann.axisLetter || '', axisNumber: ann.axisNumber || '' }
+        : parseAxesString(ann.axes);
+    return {
+      room: ann.room || '',
+      level: ann.level || '',
+      axisLetter: parsedAx.axisLetter || '',
+      axisNumber: parsedAx.axisNumber || ''
+    };
+  }
+
+  const rawLoc = (ann.location || '').trim();
+  if (!rawLoc) {
+    return { room: '', level: '', axisLetter: '', axisNumber: '' };
+  }
+
+  const matchedPreset = allLocations.find(
+    (l) => getLocationFullLabel(l) === rawLoc || l.name === rawLoc
+  );
+  if (matchedPreset) {
+    const parsedAx =
+      matchedPreset.axisLetter || matchedPreset.axisNumber
+        ? {
+            axisLetter: matchedPreset.axisLetter || '',
+            axisNumber: matchedPreset.axisNumber || ''
+          }
+        : parseAxesString(matchedPreset.axes);
+    return {
+      room: getLocationRoom(matchedPreset),
+      level: getLocationLevel(matchedPreset),
+      axisLetter: parsedAx.axisLetter || '',
+      axisNumber: parsedAx.axisNumber || ''
+    };
+  }
+
+  return { room: rawLoc, level: '', axisLetter: '', axisNumber: '' };
+}
+
 export const AnnotationEditor: React.FC<AnnotationEditorProps> = ({
   annotation,
   projectCategory,
   allLocations,
+  knownLevels,
+  knownRooms,
   checkedLocations,
   onOpenLocationsConfig,
   mediaItems,
@@ -95,20 +171,19 @@ export const AnnotationEditor: React.FC<AnnotationEditorProps> = ({
   const locale = lang === 'he' ? 'he-IL' : lang === 'ru' ? 'ru-RU' : 'en-GB';
 
   const [text, setText] = useState<string>('');
-  const [noteLocation, setNoteLocation] = useState<string>('');
+  const [room, setRoom] = useState<string>('');
+  const [level, setLevel] = useState<string>('');
+  const [axisLetter, setAxisLetter] = useState<string>('');
+  const [axisNumber, setAxisNumber] = useState<string>('');
   const [status, setStatus] = useState<AnnotationStatus>('open');
   const [pinAsTemplate, setPinAsTemplate] = useState<boolean>(false);
   const [suggestions, setSuggestions] = useState<AutocompleteSuggestion[]>([]);
   const [showSuggestions, setShowSuggestions] = useState<boolean>(false);
   const [inlineSavedFlash, setInlineSavedFlash] = useState<boolean>(false);
 
-  // Track unsaved inline edits when switching pins on desktop Split-View
   const dirtyDraftRef = useRef<{
     id: string;
-    text: string;
-    location: string;
-    status: AnnotationStatus;
-    category: AnnotationCategory;
+    patch: AnnotationSavePatch;
     dirty: boolean;
   } | null>(null);
 
@@ -133,6 +208,37 @@ export const AnnotationEditor: React.FC<AnnotationEditorProps> = ({
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const audioInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
+
+  const buildPatch = (
+    nextText: string,
+    nextRoom: string,
+    nextLevel: string,
+    nextLet: string,
+    nextNum: string,
+    nextStatus: AnnotationStatus
+  ): AnnotationSavePatch => {
+    const cleanRoom = nextRoom.trim();
+    const cleanLevel = nextLevel.trim();
+    const cleanAxes = formatAxesLabel(nextLet, nextNum);
+    const composed = composeLocationLabel({
+      room: cleanRoom,
+      level: cleanLevel,
+      axisLetter: nextLet,
+      axisNumber: nextNum,
+      axes: cleanAxes
+    });
+    return {
+      text: nextText.trim(),
+      location: composed,
+      room: cleanRoom || undefined,
+      level: cleanLevel || undefined,
+      axisLetter: nextLet || undefined,
+      axisNumber: nextNum || undefined,
+      axes: cleanAxes || undefined,
+      status: nextStatus,
+      category: projectCategory
+    };
+  };
 
   const stopAudioRecorder = (discard: boolean) => {
     if (audioTimerRef.current !== null) {
@@ -165,16 +271,7 @@ export const AnnotationEditor: React.FC<AnnotationEditorProps> = ({
   useEffect(() => {
     const prev = dirtyDraftRef.current;
     if (mode === 'inline' && prev && prev.dirty && prev.id !== annotation?.id) {
-      void onSaveAnnotation(
-        prev.id,
-        {
-          text: prev.text.trim(),
-          location: prev.location.trim(),
-          status: prev.status,
-          category: prev.category
-        },
-        false
-      );
+      void onSaveAnnotation(prev.id, prev.patch, false);
     }
 
     if (!annotation) {
@@ -182,40 +279,49 @@ export const AnnotationEditor: React.FC<AnnotationEditorProps> = ({
       return;
     }
 
+    const parts = resolveInitialLocationParts(annotation, allLocations);
     setText(annotation.text);
-    setNoteLocation(annotation.location || '');
+    setRoom(parts.room);
+    setLevel(parts.level);
+    setAxisLetter(parts.axisLetter);
+    setAxisNumber(parts.axisNumber);
     setStatus(annotation.status);
     setPinAsTemplate(false);
     setShowSuggestions(false);
     setInlineSavedFlash(false);
+
     dirtyDraftRef.current = {
       id: annotation.id,
-      text: annotation.text,
-      location: annotation.location || '',
-      status: annotation.status,
-      category: projectCategory,
+      patch: buildPatch(
+        annotation.text,
+        parts.room,
+        parts.level,
+        parts.axisLetter,
+        parts.axisNumber,
+        annotation.status
+      ),
       dirty: false
     };
   }, [annotation?.id]);
 
-  // Keep dirtyDraftRef up to date during typing/changes
+  // Track dirty state for seamless inline pin switching
   useEffect(() => {
     if (!annotation || !dirtyDraftRef.current) return;
+    const patch = buildPatch(text, room, level, axisLetter, axisNumber, status);
     const isDirty =
-      text !== annotation.text ||
-      noteLocation !== (annotation.location || '') ||
-      status !== annotation.status;
+      patch.text !== annotation.text ||
+      (patch.location || '') !== (annotation.location || '') ||
+      (patch.room || '') !== (annotation.room || '') ||
+      (patch.level || '') !== (annotation.level || '') ||
+      (patch.axes || '') !== (annotation.axes || '') ||
+      patch.status !== annotation.status;
     dirtyDraftRef.current = {
       id: annotation.id,
-      text,
-      location: noteLocation,
-      status,
-      category: projectCategory,
+      patch,
       dirty: isDirty
     };
-  }, [text, noteLocation, status, projectCategory, annotation]);
+  }, [text, room, level, axisLetter, axisNumber, status, projectCategory, annotation]);
 
-  // Cleanup any active streams on unmount/deactivate
   useEffect(() => {
     if (!active) {
       stopAudioRecorder(true);
@@ -223,7 +329,6 @@ export const AnnotationEditor: React.FC<AnnotationEditorProps> = ({
     }
   }, [active]);
 
-  // Query smart autocomplete only after the user has started typing
   useEffect(() => {
     if (!text.trim() || !active) {
       setSuggestions([]);
@@ -238,7 +343,6 @@ export const AnnotationEditor: React.FC<AnnotationEditorProps> = ({
     };
   }, [text, projectCategory, active]);
 
-  // Create object URLs for attached blobs safely
   const mediaUrls = useMemo(() => {
     const map = new Map<string, string>();
     for (const item of mediaItems) {
@@ -483,22 +587,25 @@ export const AnnotationEditor: React.FC<AnnotationEditorProps> = ({
     }, 1000);
   };
 
+  // Checked preset locations dropdown options
   const checkedSet = new Set(checkedLocations);
   const groupedLocations = new Map<string, Array<{ value: string; label: string }>>();
   const ungroupedLocations: Array<{ value: string; label: string }> = [];
+  const presetByFullLabel = new Map<string, LocationItem>();
   const includedValues = new Set<string>();
 
   for (const loc of allLocations) {
     const full = getLocationFullLabel(loc);
+    presetByFullLabel.set(full, loc);
     if (!checkedSet.has(full) && !checkedSet.has(loc.name)) continue;
     includedValues.add(full);
     const grp = getLocationGroupLabel(loc);
     if (grp) {
       const list = groupedLocations.get(grp) || [];
-      list.push({ value: full, label: loc.name });
+      list.push({ value: full, label: full });
       groupedLocations.set(grp, list);
     } else {
-      ungroupedLocations.push({ value: full, label: loc.name });
+      ungroupedLocations.push({ value: full, label: full });
     }
   }
 
@@ -509,21 +616,35 @@ export const AnnotationEditor: React.FC<AnnotationEditorProps> = ({
     }
   }
 
-  if (noteLocation && !includedValues.has(noteLocation)) {
-    ungroupedLocations.unshift({ value: noteLocation, label: noteLocation });
-  }
+  const currentComposedLocation = composeLocationLabel({
+    room,
+    level,
+    axisLetter,
+    axisNumber
+  });
+  const matchingPresetValue = includedValues.has(currentComposedLocation)
+    ? currentComposedLocation
+    : '';
+
+  const persistIfInline = (
+    nextRoom: string,
+    nextLevel: string,
+    nextLet: string,
+    nextNum: string,
+    nextStatus: AnnotationStatus
+  ) => {
+    if (mode === 'inline') {
+      void onSaveAnnotation(
+        annotation.id,
+        buildPatch(text, nextRoom, nextLevel, nextLet, nextNum, nextStatus),
+        pinAsTemplate
+      );
+    }
+  };
 
   const handleSave = async () => {
-    await onSaveAnnotation(
-      annotation.id,
-      {
-        text: text.trim(),
-        location: noteLocation.trim(),
-        status,
-        category: projectCategory
-      },
-      pinAsTemplate
-    );
+    const patch = buildPatch(text, room, level, axisLetter, axisNumber, status);
+    await onSaveAnnotation(annotation.id, patch, pinAsTemplate);
     if (dirtyDraftRef.current) {
       dirtyDraftRef.current.dirty = false;
     }
@@ -544,33 +665,34 @@ export const AnnotationEditor: React.FC<AnnotationEditorProps> = ({
 
   const handleStatusChange = (nextStatus: AnnotationStatus) => {
     setStatus(nextStatus);
-    if (mode === 'inline') {
-      void onSaveAnnotation(
-        annotation.id,
-        {
-          text: text.trim(),
-          location: noteLocation.trim(),
-          status: nextStatus,
-          category: projectCategory
-        },
-        pinAsTemplate
-      );
-    }
+    persistIfInline(room, level, axisLetter, axisNumber, nextStatus);
   };
 
-  const handleLocationChange = (nextLoc: string) => {
-    setNoteLocation(nextLoc);
-    if (mode === 'inline') {
-      void onSaveAnnotation(
-        annotation.id,
-        {
-          text: text.trim(),
-          location: nextLoc.trim(),
-          status,
-          category: projectCategory
-        },
-        pinAsTemplate
-      );
+  const handlePresetPick = (fullVal: string) => {
+    if (!fullVal) {
+      setRoom('');
+      setLevel('');
+      setAxisLetter('');
+      setAxisNumber('');
+      persistIfInline('', '', '', '', status);
+      return;
+    }
+    const preset = presetByFullLabel.get(fullVal);
+    if (preset) {
+      const r = getLocationRoom(preset);
+      const l = getLocationLevel(preset);
+      const parsedAx =
+        preset.axisLetter || preset.axisNumber
+          ? { axisLetter: preset.axisLetter || '', axisNumber: preset.axisNumber || '' }
+          : parseAxesString(preset.axes);
+      setRoom(r);
+      setLevel(l);
+      setAxisLetter(parsedAx.axisLetter || '');
+      setAxisNumber(parsedAx.axisNumber || '');
+      persistIfInline(r, l, parsedAx.axisLetter || '', parsedAx.axisNumber || '', status);
+    } else {
+      setRoom(fullVal);
+      persistIfInline(fullVal, level, axisLetter, axisNumber, status);
     }
   };
 
@@ -585,6 +707,7 @@ export const AnnotationEditor: React.FC<AnnotationEditorProps> = ({
   };
 
   const fieldIdPrefix = mode === 'inline' ? 'inline-ann' : 'sheet-ann';
+  const hasCheckedPresets = ungroupedLocations.length > 0 || groupedLocations.size > 0;
 
   return (
     <div className={`annotation-editor-container is-${mode}`}>
@@ -651,7 +774,7 @@ export const AnnotationEditor: React.FC<AnnotationEditorProps> = ({
           </div>
         </div>
 
-        {/* Remark Textarea with Smart Autocomplete */}
+        {/* Note Textarea with Smart Autocomplete */}
         <div className="field-group autocomplete-container">
           <div className="field-label-row">
             <label className="field-label" htmlFor={`${fieldIdPrefix}-remark-text`}>
@@ -829,7 +952,6 @@ export const AnnotationEditor: React.FC<AnnotationEditorProps> = ({
             </div>
           )}
 
-          {/* Attached Photos, Videos & Voice Notes */}
           {mediaItems.length > 0 && (
             <div className="media-attachments-grid">
               {mediaItems.map((item) => {
@@ -887,15 +1009,16 @@ export const AnnotationEditor: React.FC<AnnotationEditorProps> = ({
           )}
         </div>
 
-        {/* Location Dropdown right under Media controls */}
-        <div className="field-group">
+        {/* Composite Location Block: Quick Preset + Optional Room, Level, Axes (A..ZZ / 01..99) */}
+        <div className="field-group location-composite-block">
           <div className="field-label-row">
-            <label className="field-label" htmlFor={`${fieldIdPrefix}-note-location`}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <MapPin size={13} />
-                <span>{t.noteLocationLabel}</span>
-              </span>
-            </label>
+            <span className="field-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <MapPin size={13} />
+              <span>{t.noteLocationLabel}</span>
+              {currentComposedLocation && (
+                <span className="composed-loc-preview">{currentComposedLocation}</span>
+              )}
+            </span>
             <button
               type="button"
               className="template-star-btn"
@@ -905,28 +1028,90 @@ export const AnnotationEditor: React.FC<AnnotationEditorProps> = ({
               <span>{t.configureLocationsLink}</span>
             </button>
           </div>
-          <select
-            id={`${fieldIdPrefix}-note-location`}
-            className="field-select"
-            value={noteLocation}
-            onChange={(e) => handleLocationChange(e.target.value)}
-          >
-            <option value="">{t.noteLocationNone}</option>
-            {ungroupedLocations.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-            {Array.from(groupedLocations.entries()).map(([grpLabel, opts]) => (
-              <optgroup key={grpLabel} label={grpLabel}>
-                {opts.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
+
+          {hasCheckedPresets && (
+            <select
+              id={`${fieldIdPrefix}-note-location`}
+              className="field-select compact"
+              value={matchingPresetValue}
+              aria-label={t.noteLocationLabel}
+              onChange={(e) => handlePresetPick(e.target.value)}
+            >
+              <option value="">{t.noteLocationNone}</option>
+              {ungroupedLocations.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+              {Array.from(groupedLocations.entries()).map(([grpLabel, opts]) => (
+                <optgroup key={grpLabel} label={grpLabel}>
+                  {opts.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          )}
+
+          <div className="location-parts-grid">
+            <div className="field-group">
+              <label className="field-label sub" htmlFor={`${fieldIdPrefix}-room`}>
+                {t.roomLabel}
+              </label>
+              <SmartComboField
+                id={`${fieldIdPrefix}-room`}
+                value={room}
+                options={knownRooms}
+                placeholder={t.roomLabel}
+                customOptionLabel={t.customValueOption}
+                compact
+                onChange={(val) => {
+                  setRoom(val);
+                  persistIfInline(val, level, axisLetter, axisNumber, status);
+                }}
+              />
+            </div>
+
+            <div className="field-group">
+              <label className="field-label sub" htmlFor={`${fieldIdPrefix}-level`}>
+                {t.levelLabel}
+              </label>
+              <SmartComboField
+                id={`${fieldIdPrefix}-level`}
+                value={level}
+                options={knownLevels}
+                placeholder={t.levelLabel}
+                customOptionLabel={t.customValueOption}
+                compact
+                onChange={(val) => {
+                  setLevel(val);
+                  persistIfInline(room, val, axisLetter, axisNumber, status);
+                }}
+              />
+            </div>
+
+            <div className="field-group axes-span-cell">
+              <label className="field-label sub" htmlFor={`${fieldIdPrefix}-axes-letter`}>
+                {t.axesLabel}
+              </label>
+              <AxesSelectPair
+                idPrefix={`${fieldIdPrefix}-axes`}
+                axisLetter={axisLetter}
+                axisNumber={axisNumber}
+                compact
+                onChangeLetter={(nextLet) => {
+                  setAxisLetter(nextLet);
+                  persistIfInline(room, level, nextLet, axisNumber, status);
+                }}
+                onChangeNumber={(nextNum) => {
+                  setAxisNumber(nextNum);
+                  persistIfInline(room, level, axisLetter, nextNum, status);
+                }}
+              />
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -937,6 +1122,8 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
   annotation,
   projectCategory,
   allLocations,
+  knownLevels,
+  knownRooms,
   checkedLocations,
   onOpenLocationsConfig,
   mediaItems,
@@ -1015,6 +1202,8 @@ export const AnnotationSheet: React.FC<AnnotationSheetProps> = ({
         annotation={annotation}
         projectCategory={projectCategory}
         allLocations={allLocations}
+        knownLevels={knownLevels}
+        knownRooms={knownRooms}
         checkedLocations={checkedLocations}
         onOpenLocationsConfig={onOpenLocationsConfig}
         mediaItems={mediaItems}

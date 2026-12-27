@@ -15,17 +15,24 @@ import { translations } from '../i18n/translations';
 import { db, generateId } from '../db/database';
 import {
   buildLocationsCsvFile,
+  composeLocationLabel,
+  formatAxesLabel,
+  getLocationAxes,
   getLocationFullLabel,
+  getLocationLevel,
+  getLocationRoom,
   ParsedLocationEntry,
-  parseLocationsFile,
-  parseSingleLocationLine
+  parseLocationsFile
 } from '../services/locationParser';
+import { AxesSelectPair } from './SmartComboField';
 import { ModalDialog } from './ModalDialog';
 
 interface LocationsDialogProps {
   open: boolean;
   onClose: () => void;
   allLocations: LocationItem[];
+  knownLevels: string[];
+  knownRooms: string[];
   checkedLocations: string[];
   onChangeCheckedLocations: (nextChecked: string[]) => Promise<void>;
   onToast?: (msg: string) => void;
@@ -36,20 +43,26 @@ export const LocationsDialog: React.FC<LocationsDialogProps> = ({
   open,
   onClose,
   allLocations,
+  knownLevels,
+  knownRooms,
   checkedLocations,
   onChangeCheckedLocations,
   onToast,
   lang
 }) => {
   const t = translations[lang];
-  const [newLocationInput, setNewLocationInput] = useState<string>('');
+  const [newRoom, setNewRoom] = useState<string>('');
+  const [newLevel, setNewLevel] = useState<string>('');
+  const [newAxisLetter, setNewAxisLetter] = useState<string>('');
+  const [newAxisNumber, setNewAxisNumber] = useState<string>('');
+
   const [filterQuery, setFilterQuery] = useState<string>('');
   const [activeTagChip, setActiveTagChip] = useState<string>('__all__');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const checkedSet = useMemo(() => new Set(checkedLocations), [checkedLocations]);
 
-  // Collect distinct filter tags across buildings, floors, zones, and custom #tags
+  // Collect distinct filter chips across levels, buildings, zones, and custom #tags
   const availableTagChips = useMemo(() => {
     const chips: string[] = [];
     const seen = new Set<string>();
@@ -64,8 +77,8 @@ export const LocationsDialog: React.FC<LocationsDialogProps> = ({
     };
 
     for (const loc of allLocations) {
+      pushUnique(getLocationLevel(loc));
       pushUnique(loc.building);
-      pushUnique(loc.floor);
       pushUnique(loc.zone);
       for (const tg of loc.tags || []) {
         pushUnique(`#${tg}`);
@@ -79,10 +92,14 @@ export const LocationsDialog: React.FC<LocationsDialogProps> = ({
     const chipLow = activeTagChip === '__all__' ? '' : activeTagChip.toLowerCase();
 
     return allLocations.filter((loc) => {
+      const room = getLocationRoom(loc);
+      const level = getLocationLevel(loc);
+      const axes = getLocationAxes(loc);
+
       if (chipLow) {
         const matchesChip =
+          level.toLowerCase() === chipLow ||
           (loc.building || '').toLowerCase() === chipLow ||
-          (loc.floor || '').toLowerCase() === chipLow ||
           (loc.zone || '').toLowerCase() === chipLow ||
           (loc.tags || []).some((tg) => `#${tg.toLowerCase()}` === chipLow);
         if (!matchesChip) return false;
@@ -91,8 +108,10 @@ export const LocationsDialog: React.FC<LocationsDialogProps> = ({
       if (q) {
         const hay = [
           loc.name,
+          room,
+          level,
+          axes,
           loc.building || '',
-          loc.floor || '',
           loc.zone || '',
           ...(loc.tags || []).map((tg) => `#${tg}`)
         ]
@@ -120,24 +139,43 @@ export const LocationsDialog: React.FC<LocationsDialogProps> = ({
 
     for (let i = 0; i < entries.length; i++) {
       const entry = entries[i];
-      const fullLabel = getLocationFullLabel(entry);
+      const fullLabel = composeLocationLabel({
+        building: entry.building,
+        room: entry.room,
+        level: entry.level ?? entry.floor,
+        axisLetter: entry.axisLetter,
+        axisNumber: entry.axisNumber,
+        axes: entry.axes
+      });
+      if (!fullLabel) continue;
+
       const key = fullLabel.toLowerCase();
       const existing = existingMap.get(key);
 
       if (existing) {
         const mergedTags = Array.from(new Set([...(existing.tags || []), ...entry.tags]));
         await db.locations.update(existing.id, {
+          room: entry.room ?? existing.room,
+          level: entry.level ?? entry.floor ?? existing.level,
+          floor: entry.level ?? entry.floor ?? existing.floor,
+          axisLetter: entry.axisLetter ?? existing.axisLetter,
+          axisNumber: entry.axisNumber ?? existing.axisNumber,
+          axes: entry.axes ?? existing.axes,
           building: entry.building || existing.building,
-          floor: entry.floor || existing.floor,
           zone: entry.zone || existing.zone,
           tags: mergedTags
         });
       } else {
         const created: LocationItem = {
           id: generateId('loc'),
-          name: entry.name,
+          name: entry.room || fullLabel,
+          room: entry.room,
+          level: entry.level ?? entry.floor,
+          floor: entry.level ?? entry.floor,
+          axisLetter: entry.axisLetter,
+          axisNumber: entry.axisNumber,
+          axes: entry.axes,
           building: entry.building,
-          floor: entry.floor,
           zone: entry.zone,
           tags: entry.tags,
           createdAt: now + i
@@ -158,24 +196,43 @@ export const LocationsDialog: React.FC<LocationsDialogProps> = ({
     return importedCount;
   };
 
-  const handleAddLocations = async (e: React.FormEvent) => {
+  const canAddLocation = Boolean(
+    newRoom.trim() || newLevel.trim() || newAxisLetter || newAxisNumber
+  );
+
+  const handleAddStructuredLocation = async (e: React.FormEvent) => {
     e.preventDefault();
-    const raw = newLocationInput.trim();
-    if (!raw) return;
+    if (!canAddLocation) return;
 
-    const lines = raw
-      .split(/[;\r\n]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const cleanRoom = newRoom.trim() || undefined;
+    const cleanLevel = newLevel.trim() || undefined;
+    const cleanAxes = formatAxesLabel(newAxisLetter, newAxisNumber) || undefined;
+    const composed = composeLocationLabel({
+      room: cleanRoom,
+      level: cleanLevel,
+      axisLetter: newAxisLetter || undefined,
+      axisNumber: newAxisNumber || undefined,
+      axes: cleanAxes
+    });
+    if (!composed) return;
 
-    const parsed: ParsedLocationEntry[] = [];
-    for (const line of lines) {
-      const p = parseSingleLocationLine(line);
-      if (p) parsed.push(p);
-    }
+    await upsertParsedEntries([
+      {
+        name: cleanRoom || composed,
+        room: cleanRoom,
+        level: cleanLevel,
+        floor: cleanLevel,
+        axisLetter: newAxisLetter || undefined,
+        axisNumber: newAxisNumber || undefined,
+        axes: cleanAxes,
+        tags: [],
+        checked: true
+      }
+    ]);
 
-    await upsertParsedEntries(parsed);
-    setNewLocationInput('');
+    setNewRoom('');
+    setNewAxisLetter('');
+    setNewAxisNumber('');
   };
 
   const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -292,41 +349,85 @@ export const LocationsDialog: React.FC<LocationsDialogProps> = ({
           </button>
         </div>
 
-        {/* Collapsible Format & Tags Reference */}
+        {/* Collapsible Format Reference */}
         <details className="locations-format-details">
           <summary>
             <HelpCircle size={13} />
             <span>{t.locationsFormatHelpTitle}</span>
           </summary>
           <div className="format-help-body">
-            <div>
-              <strong>Excel / CSV (колонки через <code>;</code> или <code>,</code>):</strong>
-              <pre className="mono-text">Название;Корпус;Этаж;Зона;Теги;Выбрать{'\n'}Лифтовой холл;Корпус А;Этаж 3;МОП;отделка,пожарка;1</pre>
-            </div>
-            <div>
-              <strong>Текст (.txt) — построчно с тегами:</strong>
-              <pre className="mono-text">[x] Лифтовой холл | Корпус А | Этаж 3 | #МОП #отделка{'\n'}[ ] Насосная | Корпус Б | -2 | #техпомещение #ВК</pre>
-            </div>
+            <pre className="mono-text">
+              Помещение;Уровень;Оси;Корпус;Зона;Теги;Выбрать{'\n'}
+              Лифтовой холл;+3.60;B/04;Корпус А;МОП;отделка;1{'\n'}
+              ;-2;C/12;Корпус А;Паркинг;монолит;1
+            </pre>
           </div>
         </details>
 
-        {/* Quick Manual / Inline Tagged Entry */}
-        <form onSubmit={handleAddLocations} className="location-add-form">
-          <input
-            type="text"
-            className="field-input"
-            value={newLocationInput}
-            onChange={(e) => setNewLocationInput(e.target.value)}
-            placeholder={t.addLocationPlaceholder}
-            aria-label={t.addLocationPlaceholder}
-          />
-          <button type="submit" className="btn-primary" disabled={!newLocationInput.trim()}>
+        {/* Structured Optional Location Builder: Room + Level + Axes (A..ZZ / 01..99) */}
+        <form onSubmit={handleAddStructuredLocation} className="structured-location-form">
+          <datalist id="loc-dialog-rooms-list">
+            {knownRooms.map((rm) => (
+              <option key={rm} value={rm} />
+            ))}
+          </datalist>
+          <datalist id="loc-dialog-levels-list">
+            {knownLevels.map((lvl) => (
+              <option key={lvl} value={lvl} />
+            ))}
+          </datalist>
+
+          <div className="loc-builder-grid">
+            <div className="field-group">
+              <label className="field-label" htmlFor="new-loc-room">
+                {t.roomLabel}
+              </label>
+              <input
+                id="new-loc-room"
+                type="text"
+                list="loc-dialog-rooms-list"
+                className="field-input compact"
+                value={newRoom}
+                onChange={(e) => setNewRoom(e.target.value)}
+              />
+            </div>
+
+            <div className="field-group">
+              <label className="field-label" htmlFor="new-loc-level">
+                {t.levelLabel}
+              </label>
+              <input
+                id="new-loc-level"
+                type="text"
+                list="loc-dialog-levels-list"
+                className="field-input compact"
+                value={newLevel}
+                onChange={(e) => setNewLevel(e.target.value)}
+              />
+            </div>
+
+            <div className="field-group">
+              <label className="field-label" htmlFor="loc-add-axes-letter">
+                {t.axesLabel}
+              </label>
+              <AxesSelectPair
+                idPrefix="loc-add-axes"
+                axisLetter={newAxisLetter}
+                axisNumber={newAxisNumber}
+                onChangeLetter={setNewAxisLetter}
+                onChangeNumber={setNewAxisNumber}
+                compact
+              />
+            </div>
+          </div>
+
+          <button type="submit" className="btn-primary loc-add-submit" disabled={!canAddLocation}>
             <Plus size={16} />
             <span>{t.addLocationBtn}</span>
           </button>
         </form>
 
-        {/* Search & Interactive Tag Filter Chips */}
+        {/* Search & Filter Chips */}
         {allLocations.length > 3 && (
           <div className="sheet-search-box" style={{ maxInlineSize: 'none' }}>
             <Search size={14} />
@@ -390,12 +491,24 @@ export const LocationsDialog: React.FC<LocationsDialogProps> = ({
           <div className="locations-checklist">
             {filteredLocations.map((loc) => {
               const isChecked = isLocChecked(loc);
+              const fullLabel = getLocationFullLabel(loc);
+              const room = getLocationRoom(loc);
+              const level = getLocationLevel(loc);
+              const axes = getLocationAxes(loc);
               const hasMeta = Boolean(
-                loc.building || loc.floor || loc.zone || (loc.tags && loc.tags.length > 0)
+                room ||
+                  level ||
+                  axes ||
+                  loc.building ||
+                  loc.zone ||
+                  (loc.tags && loc.tags.length > 0)
               );
 
               return (
-                <div key={loc.id} className={`location-check-item ${isChecked ? 'is-checked' : ''}`}>
+                <div
+                  key={loc.id}
+                  className={`location-check-item ${isChecked ? 'is-checked' : ''}`}
+                >
                   <label className="location-check-label">
                     <input
                       type="checkbox"
@@ -403,12 +516,18 @@ export const LocationsDialog: React.FC<LocationsDialogProps> = ({
                       onChange={() => handleToggleOne(loc)}
                     />
                     <div className="location-check-content">
-                      <span className="location-check-name">{loc.name}</span>
+                      <span className="location-check-name">{fullLabel}</span>
                       {hasMeta && (
                         <div className="location-item-tags">
-                          {loc.building && <span className="loc-mini-tag is-bldg">{loc.building}</span>}
-                          {loc.floor && <span className="loc-mini-tag is-floor">{loc.floor}</span>}
-                          {loc.zone && <span className="loc-mini-tag is-zone">{loc.zone}</span>}
+                          {room && <span className="loc-mini-tag is-zone">{room}</span>}
+                          {level && <span className="loc-mini-tag is-floor">{level}</span>}
+                          {axes && (
+                            <span className="loc-mini-tag is-axes mono-text">{axes}</span>
+                          )}
+                          {loc.building && (
+                            <span className="loc-mini-tag is-bldg">{loc.building}</span>
+                          )}
+                          {loc.zone && <span className="loc-mini-tag">{loc.zone}</span>}
                           {(loc.tags || []).map((tg) => (
                             <span key={tg} className="loc-mini-tag">
                               #{tg}

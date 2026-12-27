@@ -134,6 +134,11 @@ export interface TranslationDictionary {
   exportFilteredReport: string;
   reportFilterScopeLabel: string;
   ctrlEnterSaveHint: string;
+  roomLabel: string;
+  levelLabel: string;
+  axesLabel: string;
+  filterAllLevels: string;
+  customValueOption: string;
   statuses: Record<AnnotationStatus, string>;
 }
 
@@ -272,6 +277,11 @@ export const translations: Record<Language, TranslationDictionary> = {
     exportFilteredReport: 'Отчёт PDF',
     reportFilterScopeLabel: 'Фильтр',
     ctrlEnterSaveHint: 'Ctrl+Enter',
+    roomLabel: 'Помещение',
+    levelLabel: 'Уровень',
+    axesLabel: 'Оси',
+    filterAllLevels: 'Все уровни',
+    customValueOption: '+ Ввести...',
     statuses: {
       open: 'Открыто',
       in_progress: 'В работе',
@@ -412,6 +422,11 @@ export const translations: Record<Language, TranslationDictionary> = {
     exportFilteredReport: 'דו"ח PDF',
     reportFilterScopeLabel: 'סינון',
     ctrlEnterSaveHint: 'Ctrl+Enter',
+    roomLabel: 'חדר / חלל',
+    levelLabel: 'מפלס',
+    axesLabel: 'צירים',
+    filterAllLevels: 'כל המפלסים',
+    customValueOption: '+ הזן...',
     statuses: {
       open: 'פתוח',
       in_progress: 'בטיפול',
@@ -552,6 +567,11 @@ export const translations: Record<Language, TranslationDictionary> = {
     exportFilteredReport: 'PDF report',
     reportFilterScopeLabel: 'Filter',
     ctrlEnterSaveHint: 'Ctrl+Enter',
+    roomLabel: 'Room',
+    levelLabel: 'Level',
+    axesLabel: 'Axes',
+    filterAllLevels: 'All levels',
+    customValueOption: '+ Custom...',
     statuses: {
       open: 'Open',
       in_progress: 'In progress',

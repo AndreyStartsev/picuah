@@ -1544,6 +1544,172 @@ button {
   font-size: 12px;
 }
 
+.level-badge-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #FFF3EB;
+  color: #B84700;
+  border: 1px solid #F6C8A8;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.axes-badge-tag {
+  display: inline-flex;
+  align-items: center;
+  background: #EDF3FC;
+  color: var(--accent-cobalt);
+  border: 1px solid #C8DBF6;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+/* Composite Location Controls: Room + Level + Axes (A..ZZ / 01..99) */
+.field-label.sub {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+.composed-loc-preview {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent-cobalt);
+  background: #EDF3FC;
+  border: 1px solid #C8DBF6;
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+.location-composite-block {
+  gap: 7px;
+}
+
+.location-parts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.axes-span-cell {
+  grid-column: 1 / -1;
+}
+
+.axes-pair-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.axes-pair-row .field-select {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.axes-sep {
+  color: var(--ink-muted);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.smart-combo-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.smart-combo-input-wrap .field-input {
+  padding-inline-end: 26px;
+}
+
+.combo-back-select-btn {
+  position: absolute;
+  inset-inline-end: 4px;
+  inline-size: 20px;
+  block-size: 20px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.combo-back-select-btn:hover {
+  background: var(--bg-paper);
+  color: var(--ink-slate);
+}
+
+/* Plan-to-Level Inline Control in Plans Table & Blueprint Toolbar */
+.plan-level-inline,
+.toolbar-plan-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--bg-paper);
+  border: 1px solid var(--rule-concrete);
+  border-radius: 6px;
+  padding-inline-start: 7px;
+  min-inline-size: 0;
+}
+
+.level-icon-muted {
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.plan-level-inline .field-input.compact,
+.plan-level-inline .field-select.compact,
+.toolbar-plan-level .field-input.compact,
+.toolbar-plan-level .field-select.compact {
+  border: none;
+  background: transparent;
+  padding: 4px 7px 4px 2px;
+  inline-size: 112px;
+  max-inline-size: 130px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* Structured Location Creator inside LocationsDialog */
+.structured-location-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--rule-concrete);
+  border-radius: 6px;
+  background: var(--bg-paper);
+}
+
+.loc-builder-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  gap: 8px;
+}
+
+.loc-add-submit {
+  align-self: flex-end;
+}
+
+.loc-mini-tag.is-axes {
+  background: #EDF3FC;
+  border-color: #C8DBF6;
+  color: var(--accent-cobalt);
+  font-weight: 600;
+}
+
 .category-tag {
   background: var(--bg-paper);
   border: 1px solid var(--rule-concrete);
@@ -2948,6 +3114,16 @@ dialog.dialog-bottom-sheet {
   .filter-chips-row .field-select.compact {
     flex: 1 1 100%;
     max-inline-size: none;
+  }
+
+  .toolbar-plan-level .field-input.compact,
+  .toolbar-plan-level .field-select.compact {
+    inline-size: 84px;
+    max-inline-size: 96px;
+  }
+
+  .loc-add-submit {
+    inline-size: 100%;
   }
 
   .remarks-top-search-row {

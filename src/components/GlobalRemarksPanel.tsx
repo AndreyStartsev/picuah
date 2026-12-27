@@ -3,6 +3,7 @@ import {
   Camera,
   FileDown,
   FileText,
+  Layers,
   LocateFixed,
   MapPin,
   Mic,
@@ -19,6 +20,7 @@ import {
   PdfDocument
 } from '../types';
 import { translations } from '../i18n/translations';
+import { composeLocationLabel, formatAxesLabel } from '../services/locationParser';
 
 interface GlobalRemarksPanelProps {
   annotations: Annotation[];
@@ -52,6 +54,7 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
 
   const [statusFilter, setStatusFilter] = useState<AnnotationStatus | 'all'>('all');
   const [sourceFilter, setSourceFilter] = useState<string>('all');
+  const [levelFilter, setLevelFilter] = useState<string>('all');
   const [locationFilter, setLocationFilter] = useState<string>('all');
   const [categoryFilter, setCategoryFilter] = useState<AnnotationCategory | 'all'>('all');
   const [onlyWithMedia, setOnlyWithMedia] = useState<boolean>(false);
@@ -61,6 +64,28 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
     for (const d of documents) m.set(d.id, d);
     return m;
   }, [documents]);
+
+  const getEffectiveLevel = (ann: Annotation): string => {
+    if (ann.level && ann.level.trim()) return ann.level.trim();
+    if (ann.documentId) {
+      const d = docById.get(ann.documentId);
+      if (d?.level && d.level.trim()) return d.level.trim();
+    }
+    return '';
+  };
+
+  const getDisplayLocation = (ann: Annotation): string => {
+    const effLevel = getEffectiveLevel(ann);
+    const axes = ann.axes || formatAxesLabel(ann.axisLetter, ann.axisNumber);
+    if (ann.room || effLevel || axes) {
+      return composeLocationLabel({
+        room: ann.room,
+        level: effLevel,
+        axes
+      });
+    }
+    return (ann.location || '').trim();
+  };
 
   const mediaByAnn = useMemo(() => {
     const m = new Map<string, MediaAttachment[]>();
@@ -72,7 +97,6 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
     return m;
   }, [mediaList]);
 
-  // Create safe object URLs for inline photo thumbnails and field voice playback
   const inlineMediaUrls = useMemo(() => {
     const m = new Map<string, string>();
     for (const item of mediaList) {
@@ -103,15 +127,26 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
     return { total: annotations.length, open, inProgress, resolved };
   }, [annotations]);
 
+  const availableLevels = useMemo(() => {
+    const set = new Set<string>();
+    for (const d of documents) {
+      if (d.level && d.level.trim()) set.add(d.level.trim());
+    }
+    for (const ann of annotations) {
+      const lvl = getEffectiveLevel(ann);
+      if (lvl) set.add(lvl);
+    }
+    return Array.from(set).sort();
+  }, [annotations, documents, docById]);
+
   const availableLocations = useMemo(() => {
     const set = new Set<string>();
     for (const ann of annotations) {
-      if (ann.location && ann.location.trim()) {
-        set.add(ann.location.trim());
-      }
+      const loc = getDisplayLocation(ann);
+      if (loc) set.add(loc);
     }
     return Array.from(set).sort();
-  }, [annotations]);
+  }, [annotations, docById]);
 
   const availableCategories = useMemo(() => {
     const set = new Set<string>();
@@ -136,7 +171,12 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
         ) {
           return false;
         }
-        if (locationFilter !== 'all' && (ann.location || '').trim() !== locationFilter) {
+        const effLevel = getEffectiveLevel(ann);
+        if (levelFilter !== 'all' && effLevel !== levelFilter) {
+          return false;
+        }
+        const dispLoc = getDisplayLocation(ann);
+        if (locationFilter !== 'all' && dispLoc !== locationFilter) {
           return false;
         }
         if (categoryFilter !== 'all' && ann.category !== categoryFilter) return false;
@@ -145,10 +185,14 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
 
         if (q) {
           const doc = ann.documentId ? docById.get(ann.documentId) : undefined;
+          const axes = ann.axes || formatAxesLabel(ann.axisLetter, ann.axisNumber);
           const haystack = [
             `#${ann.pinNumber}`,
             ann.text,
-            ann.location || '',
+            dispLoc,
+            ann.room || '',
+            effLevel,
+            axes,
             doc?.name || '',
             doc?.sheetCode || t.projectNoteTag,
             ann.category || '',
@@ -165,6 +209,7 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
     annotations,
     statusFilter,
     sourceFilter,
+    levelFilter,
     locationFilter,
     categoryFilter,
     onlyWithMedia,
@@ -177,6 +222,7 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
   const isFiltered =
     statusFilter !== 'all' ||
     sourceFilter !== 'all' ||
+    levelFilter !== 'all' ||
     locationFilter !== 'all' ||
     categoryFilter !== 'all' ||
     onlyWithMedia ||
@@ -192,6 +238,7 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
       const d = docById.get(sourceFilter);
       if (d) parts.push(`${d.sheetCode} — ${d.name}`);
     }
+    if (levelFilter !== 'all') parts.push(`${t.levelLabel}: ${levelFilter}`);
     if (locationFilter !== 'all') parts.push(locationFilter);
     if (categoryFilter !== 'all') parts.push(categoryFilter);
     if (onlyWithMedia) parts.push(t.withMediaOnly);
@@ -201,7 +248,6 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
 
   return (
     <section className="remarks-register-section">
-      {/* Interactive Status Summary Strip */}
       {annotations.length > 0 && (
         <div className="remarks-kpi-strip" role="group" aria-label={t.statusLabel}>
           <button
@@ -288,9 +334,26 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
             {documents.map((doc) => (
               <option key={doc.id} value={doc.id}>
                 {doc.sheetCode} — {doc.name}
+                {doc.level ? ` (${doc.level})` : ''}
               </option>
             ))}
           </select>
+
+          {availableLevels.length > 0 && (
+            <select
+              className="field-select compact"
+              value={levelFilter}
+              onChange={(e) => setLevelFilter(e.target.value)}
+              aria-label={t.levelLabel}
+            >
+              <option value="all">{t.filterAllLevels}</option>
+              {availableLevels.map((lvl) => (
+                <option key={lvl} value={lvl}>
+                  {t.levelLabel}: {lvl}
+                </option>
+              ))}
+            </select>
+          )}
 
           {availableLocations.length > 0 && (
             <select
@@ -342,6 +405,11 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
           {filtered.map((ann) => {
             const isProjectNote = !ann.documentId;
             const doc = ann.documentId ? docById.get(ann.documentId) : undefined;
+            const effLevel = getEffectiveLevel(ann);
+            const axes = ann.axes || formatAxesLabel(ann.axisLetter, ann.axisNumber);
+            const hasStructuredParts = Boolean(ann.room || effLevel || axes);
+            const fallbackLoc = !hasStructuredParts ? (ann.location || '').trim() : '';
+
             const items = mediaByAnn.get(ann.id) || [];
             const photoItems = items.filter((m) => m.type === 'photo');
             const audioItems = items.filter((m) => m.type === 'audio');
@@ -369,12 +437,30 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
                         {doc ? doc.sheetCode : 'PDF'} ({t.pageOf} {ann.pageNumber})
                       </span>
                     )}
-                    {ann.location && (
-                      <span className="location-badge-tag">
-                        <MapPin size={12} />
-                        <span>{ann.location}</span>
+
+                    {effLevel && (
+                      <span className="level-badge-tag">
+                        <Layers size={11} />
+                        <span>{effLevel}</span>
                       </span>
                     )}
+
+                    {ann.room && (
+                      <span className="location-badge-tag">
+                        <MapPin size={12} />
+                        <span>{ann.room}</span>
+                      </span>
+                    )}
+
+                    {axes && <span className="axes-badge-tag mono-text">{axes}</span>}
+
+                    {fallbackLoc && (
+                      <span className="location-badge-tag">
+                        <MapPin size={12} />
+                        <span>{fallbackLoc}</span>
+                      </span>
+                    )}
+
                     {ann.category && <span className="category-tag">{ann.category}</span>}
                     <span className="mono-text muted-time">
                       {new Date(ann.createdAt).toLocaleString(locale)}
@@ -382,7 +468,6 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
                   </div>
                   <p className="remark-row-text">{ann.text || '—'}</p>
 
-                  {/* Inline Thumbnails & Field Audio Player for Fast Office Review */}
                   {(photoItems.length > 0 || audioItems.length > 0 || videos > 0) && (
                     <div className="remark-inline-media-row">
                       {photoItems.length > 0 && (
@@ -443,10 +528,7 @@ export const GlobalRemarksPanel: React.FC<GlobalRemarksPanelProps> = ({
                   )}
                 </div>
 
-                <div
-                  className="remark-row-action"
-                  onClick={(e) => e.stopPropagation()}
-                >
+                <div className="remark-row-action" onClick={(e) => e.stopPropagation()}>
                   {onQuickStatusChange && (
                     <select
                       className={`quick-status-select status-border-${ann.status} desktop-only`}

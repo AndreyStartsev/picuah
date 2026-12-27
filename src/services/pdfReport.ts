@@ -1,6 +1,7 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import { Annotation, Language, MediaAttachment, PdfDocument, Project } from '../types';
 import { translations } from '../i18n/translations';
+import { composeLocationLabel, formatAxesLabel } from './locationParser';
 
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -286,7 +287,9 @@ export async function exportAnnotatedSupervisionReport(params: {
   <div class="header">
     <div>
       <h1>${escapeHtml(project.name)} (${escapeHtml(project.code)})</h1>
-      <div class="meta">${escapeHtml(project.location)} | ${escapeHtml(pdfDoc.name)}</div>
+      <div class="meta">${escapeHtml(project.location)} | ${escapeHtml(pdfDoc.name)}${
+        pdfDoc.level ? ` | ${escapeHtml(t.levelLabel)}: ${escapeHtml(pdfDoc.level)}` : ''
+      }</div>
     </div>
     <div class="meta" style="text-align: end;">
       <div><strong>${escapeHtml(t.appTitle)}</strong> — ${escapeHtml(t.appSubtitle)}</div>
@@ -321,6 +324,12 @@ export async function exportAnnotatedSupervisionReport(params: {
           const allMedia = mediaByAnnotation.get(ann.id) || [];
           const videoCount = allMedia.filter((m) => m.type === 'video').length;
           const audioCount = allMedia.filter((m) => m.type === 'audio').length;
+          const effLoc =
+            composeLocationLabel({
+              room: ann.room,
+              level: ann.level || pdfDoc.level,
+              axes: ann.axes || formatAxesLabel(ann.axisLetter, ann.axisNumber)
+            }) || ann.location;
 
           return `
         <tr>
@@ -328,8 +337,8 @@ export async function exportAnnotatedSupervisionReport(params: {
             <span class="pin-badge st-${ann.status}">#${ann.pinNumber}</span>
             <div class="meta" style="margin-top:4px;">${escapeHtml(t.pageOf)} ${ann.pageNumber}</div>
             ${
-              ann.location
-                ? `<div class="meta" style="margin-top:2px;font-weight:600;color:#14202E;">📍 ${escapeHtml(ann.location)}</div>`
+              effLoc
+                ? `<div class="meta" style="margin-top:2px;font-weight:600;color:#14202E;">📍 ${escapeHtml(effLoc)}</div>`
                 : ''
             }
           </td>
@@ -479,7 +488,9 @@ export async function exportProjectNotesSummaryReport(params: {
         }
 
         renderedSheets.push({
-          sheetTitle: `${pdfDoc.sheetCode} — ${pdfDoc.name}`,
+          sheetTitle: `${pdfDoc.sheetCode} — ${pdfDoc.name}${
+            pdfDoc.level ? ` (${t.levelLabel}: ${pdfDoc.level})` : ''
+          }`,
           pageNumber: pageNo,
           pageCount: pdfDoc.pageCount,
           dataUrl: canvas.toDataURL('image/jpeg', 0.86)
@@ -698,6 +709,12 @@ export async function exportProjectNotesSummaryReport(params: {
           const sourceLabel = ann.documentId
             ? `${doc ? doc.sheetCode : 'PDF'} (${t.pageOf} ${ann.pageNumber})`
             : t.projectNoteTag;
+          const effLoc =
+            composeLocationLabel({
+              room: ann.room,
+              level: ann.level || doc?.level,
+              axes: ann.axes || formatAxesLabel(ann.axisLetter, ann.axisNumber)
+            }) || ann.location;
           const photos = photoUrlsByAnn.get(ann.id) || [];
           const allMedia = mediaByAnnotation.get(ann.id) || [];
           const videoCount = allMedia.filter((m) => m.type === 'video').length;
@@ -709,8 +726,8 @@ export async function exportProjectNotesSummaryReport(params: {
             <span class="pin-badge st-${ann.status}">#${ann.pinNumber}</span>
             <div class="meta" style="margin-top:4px;">${escapeHtml(sourceLabel)}</div>
             ${
-              ann.location
-                ? `<div class="meta" style="margin-top:2px;font-weight:600;color:#14202E;">📍 ${escapeHtml(ann.location)}</div>`
+              effLoc
+                ? `<div class="meta" style="margin-top:2px;font-weight:600;color:#14202E;">📍 ${escapeHtml(effLoc)}</div>`
                 : ''
             }
           </td>

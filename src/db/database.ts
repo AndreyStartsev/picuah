@@ -38,6 +38,16 @@ class PicuahDatabase extends Dexie {
       cloudSettings: 'id',
       locations: 'id, name, createdAt'
     });
+    this.version(3).stores({
+      projects: 'id, updatedAt',
+      documents: 'id, projectId, level, uploadedAt, syncState',
+      annotations:
+        'id, projectId, documentId, pageNumber, level, status, category, createdAt, updatedAt, syncState',
+      media: 'id, annotationId, documentId, projectId, type, createdAt, syncState',
+      templates: 'id, normalizedText, category, usageCount, lastUsedAt, isPinned',
+      cloudSettings: 'id',
+      locations: 'id, name, level, createdAt'
+    });
   }
 }
 

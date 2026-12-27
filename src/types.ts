@@ -9,15 +9,25 @@ export type CloudProvider = 'none' | 'gdrive' | 'onedrive';
 
 export interface LocationItem {
   id: string;
-  /** Short room/spot name, e.g. "Лифтовой холл" */
+  /** Primary display / legacy room name (falls back to composed label when room is omitted) */
   name: string;
-  /** Optional building / block / section tag, e.g. "Корпус А" */
+  /** Optional room / space name, e.g. "Лифтовой холл" */
+  room?: string;
+  /** Optional level / elevation, e.g. "+3.60", "Этаж 3", "-2" */
+  level?: string;
+  /** Optional structural grid letter axis: A..Z, AA..ZZ */
+  axisLetter?: string;
+  /** Optional structural grid numeric axis: 01..99 */
+  axisNumber?: string;
+  /** Optional formatted axes string, e.g. "B/04" */
+  axes?: string;
+  /** Optional building / block / section tag */
   building?: string;
-  /** Optional floor / elevation tag, e.g. "Этаж 3" or "-2" */
+  /** Legacy alias for level */
   floor?: string;
-  /** Optional functional zone tag, e.g. "МОП", "Техпомещение", "Квартира" */
+  /** Optional functional zone tag */
   zone?: string;
-  /** Arbitrary custom tags without '#', e.g. ["мокрая зона", "этап 1"] */
+  /** Arbitrary custom tags without '#' */
   tags?: string[];
   createdAt: number;
 }
@@ -28,7 +38,7 @@ export interface Project {
   code: string;
   location: string;
   category?: AnnotationCategory;
-  /** Names of pre-configured locations checked for the current inspection */
+  /** Composed labels of pre-configured locations checked for the current inspection */
   checkedLocations?: string[];
   createdAt: number;
   updatedAt: number;
@@ -41,6 +51,8 @@ export interface PdfDocument {
   projectId: string;
   name: string;
   sheetCode: string;
+  /** Optional architectural / structural level associated with this PDF plan */
+  level?: string;
   fileBlob: Blob;
   fileSize: number;
   pageCount: number;
@@ -77,8 +89,18 @@ export interface Annotation {
   xPercent: number;
   yPercent: number;
   text: string;
-  /** Text location selected from checked project locations (used only for project-page notes) */
+  /** Composed location string (room · level · axes) */
   location?: string;
+  /** Optional room / space component */
+  room?: string;
+  /** Optional level / elevation component (auto-inherited from plan if associated) */
+  level?: string;
+  /** Optional grid letter axis (A..ZZ) */
+  axisLetter?: string;
+  /** Optional grid numeric axis (01..99) */
+  axisNumber?: string;
+  /** Optional formatted grid axes (e.g. "B/04") */
+  axes?: string;
   category: AnnotationCategory;
   status: AnnotationStatus;
   createdAt: number;

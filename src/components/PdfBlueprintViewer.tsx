@@ -7,6 +7,7 @@ import {
   Expand,
   FileDown,
   FileText,
+  Layers,
   Maximize2,
   Mic,
   Minus,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 import { Annotation, AnnotationStatus, Language, PdfDocument } from '../types';
 import { translations } from '../i18n/translations';
+import { SmartComboField } from './SmartComboField';
 
 export type QuickPinAction = 'photo' | 'video' | 'audio' | 'note' | 'card';
 
@@ -30,6 +32,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
 
 interface PdfBlueprintViewerProps {
   document: PdfDocument;
+  knownLevels: string[];
+  onChangeDocumentLevel: (nextLevel: string) => void;
   annotations: Annotation[];
   mediaCountByAnnotation: Map<string, number>;
   selectedAnnotationId: string | null;
@@ -55,6 +59,8 @@ interface PdfBlueprintViewerProps {
 
 export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
   document: pdfDoc,
+  knownLevels,
+  onChangeDocumentLevel,
   annotations,
   mediaCountByAnnotation,
   selectedAnnotationId,
@@ -502,6 +508,19 @@ export const PdfBlueprintViewer: React.FC<PdfBlueprintViewerProps> = ({
           )}
 
           <div className="blueprint-sheet-controls">
+            <div className="toolbar-plan-level" title={t.levelLabel}>
+              <Layers size={14} className="level-icon-muted" aria-hidden="true" />
+              <SmartComboField
+                value={pdfDoc.level || ''}
+                options={knownLevels}
+                placeholder={t.levelLabel}
+                customOptionLabel={t.customValueOption}
+                compact
+                className="toolbar-level-combo"
+                onChange={onChangeDocumentLevel}
+              />
+            </div>
+
             {!isDesktop && (
               <button
                 type="button"
