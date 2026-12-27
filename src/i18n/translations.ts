@@ -142,6 +142,7 @@ export interface TranslationDictionary {
   openListTab: string;
   copyAllBtn: string;
   copyItemLabel: string;
+  copyPhotoLabel: string;
   copiedShort: string;
   copyFailedShort: string;
   noOpenRemarks: string;
@@ -292,6 +293,7 @@ export const translations: Record<Language, TranslationDictionary> = {
     openListTab: 'Список',
     copyAllBtn: 'Копировать всё',
     copyItemLabel: 'Копировать',
+    copyPhotoLabel: 'Копировать фото',
     copiedShort: 'Скопировано',
     copyFailedShort: 'Ошибка',
     noOpenRemarks: 'Нет открытых заметок',
@@ -444,6 +446,7 @@ export const translations: Record<Language, TranslationDictionary> = {
     openListTab: 'רשימה',
     copyAllBtn: 'העתק הכל',
     copyItemLabel: 'העתק',
+    copyPhotoLabel: 'העתק תמונה',
     copiedShort: 'הועתק',
     copyFailedShort: 'שגיאה',
     noOpenRemarks: 'אין הערות פתוחות',
@@ -596,6 +599,7 @@ export const translations: Record<Language, TranslationDictionary> = {
     openListTab: 'List',
     copyAllBtn: 'Copy all',
     copyItemLabel: 'Copy',
+    copyPhotoLabel: 'Copy photo',
     copiedShort: 'Copied',
     copyFailedShort: 'Copy failed',
     noOpenRemarks: 'No open notes',

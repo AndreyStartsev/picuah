@@ -2000,7 +2000,7 @@ export const App: React.FC = () => {
             <OpenNotesListPanel
               annotations={projectAnnotations}
               documents={documents}
-              mediaCountByAnnotation={mediaCountByAnnotation}
+              mediaList={projectMedia}
               onLocateAnnotation={handleLocateFromSearch}
               onOpenAnnotation={(ann) => {
                 unsavedProjectNoteIdRef.current = null;

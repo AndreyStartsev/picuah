@@ -311,9 +311,10 @@ export async function exportAnnotatedSupervisionReport(params: {
   <table>
     <thead>
       <tr>
-        <th style="width: 64px;">#</th>
-        <th style="width: 145px;">${escapeHtml(t.createdLabel)} / ${escapeHtml(t.statusLabel)}</th>
-        <th style="width: 140px;">${escapeHtml(t.categoryLabel)}</th>
+        <th style="width: 68px;">#</th>
+        <th style="width: 155px;">${escapeHtml(t.noteLocationLabel)}</th>
+        <th style="width: 140px;">${escapeHtml(t.createdLabel)} / ${escapeHtml(t.statusLabel)}</th>
+        <th style="width: 120px;">${escapeHtml(t.categoryLabel)}</th>
         <th>${escapeHtml(t.remarkTextLabel)} &amp; ${escapeHtml(t.mediaSection)}</th>
       </tr>
     </thead>
@@ -329,19 +330,15 @@ export async function exportAnnotatedSupervisionReport(params: {
               room: ann.room,
               level: ann.level || pdfDoc.level,
               axes: ann.axes || formatAxesLabel(ann.axisLetter, ann.axisNumber)
-            }) || ann.location;
+            }) || (ann.location || '').trim();
 
           return `
         <tr>
           <td>
             <span class="pin-badge st-${ann.status}">#${ann.pinNumber}</span>
             <div class="meta" style="margin-top:4px;">${escapeHtml(t.pageOf)} ${ann.pageNumber}</div>
-            ${
-              effLoc
-                ? `<div class="meta" style="margin-top:2px;font-weight:600;color:#14202E;">📍 ${escapeHtml(effLoc)}</div>`
-                : ''
-            }
           </td>
+          <td style="font-weight: 500;">${escapeHtml(effLoc || '—')}</td>
           <td>
             <div style="font-family:monospace;font-size:11.5px;">${escapeHtml(
               new Date(ann.createdAt).toLocaleString(locale)
@@ -696,9 +693,10 @@ export async function exportProjectNotesSummaryReport(params: {
   <table>
     <thead>
       <tr>
-        <th style="width: 96px;">#</th>
-        <th style="width: 145px;">${escapeHtml(t.createdLabel)} / ${escapeHtml(t.statusLabel)}</th>
-        <th style="width: 130px;">${escapeHtml(t.categoryLabel)}</th>
+        <th style="width: 92px;">#</th>
+        <th style="width: 160px;">${escapeHtml(t.noteLocationLabel)}</th>
+        <th style="width: 140px;">${escapeHtml(t.createdLabel)} / ${escapeHtml(t.statusLabel)}</th>
+        <th style="width: 120px;">${escapeHtml(t.categoryLabel)}</th>
         <th>${escapeHtml(t.remarkTextLabel)} &amp; ${escapeHtml(t.mediaSection)}</th>
       </tr>
     </thead>
@@ -706,15 +704,15 @@ export async function exportProjectNotesSummaryReport(params: {
       ${sorted
         .map((ann) => {
           const doc = ann.documentId ? docById.get(ann.documentId) : undefined;
-          const sourceLabel = ann.documentId
+          const planLabel = ann.documentId
             ? `${doc ? doc.sheetCode : 'PDF'} (${t.pageOf} ${ann.pageNumber})`
-            : t.projectNoteTag;
+            : '';
           const effLoc =
             composeLocationLabel({
               room: ann.room,
               level: ann.level || doc?.level,
               axes: ann.axes || formatAxesLabel(ann.axisLetter, ann.axisNumber)
-            }) || ann.location;
+            }) || (ann.location || '').trim();
           const photos = photoUrlsByAnn.get(ann.id) || [];
           const allMedia = mediaByAnnotation.get(ann.id) || [];
           const videoCount = allMedia.filter((m) => m.type === 'video').length;
@@ -724,13 +722,13 @@ export async function exportProjectNotesSummaryReport(params: {
         <tr>
           <td>
             <span class="pin-badge st-${ann.status}">#${ann.pinNumber}</span>
-            <div class="meta" style="margin-top:4px;">${escapeHtml(sourceLabel)}</div>
             ${
-              effLoc
-                ? `<div class="meta" style="margin-top:2px;font-weight:600;color:#14202E;">📍 ${escapeHtml(effLoc)}</div>`
+              planLabel
+                ? `<div class="meta" style="margin-top:4px;">${escapeHtml(planLabel)}</div>`
                 : ''
             }
           </td>
+          <td style="font-weight: 500;">${escapeHtml(effLoc || '—')}</td>
           <td>
             <div style="font-family:monospace;font-size:11.5px;">${escapeHtml(
               new Date(ann.createdAt).toLocaleString(locale)
